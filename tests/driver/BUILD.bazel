@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "driver",
+    proved = False,
+    deps = [
+        "//:passhash",
+        "//hashing/kdf",
+        "//hashing/sha256",
+        "@rattle//library/std",
+    ],
+)
