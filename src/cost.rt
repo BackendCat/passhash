@@ -1,0 +1,79 @@
+//! What a hash costs to compute, and the most that this crate spends on one.
+
+/// The most bytes of memory that one hash may take.
+pub const MEMORY_LIMIT: u64 = 1 << 30;
+
+/// The most bytes that one hash may mix, which bounds its time: a few seconds.
+pub const WORK_LIMIT: u64 = 1 << 32;
+
+/// An algorithm with its numbers, as a stored text gives them.
+#[derive(Clone, Copy)]
+pub(crate) enum Algorithm {
+    Scrypt { log_n: u32, r: u32, p: u32 },
+}
+
+impl Algorithm {
+    /// Whether the numbers are in the ranges of the algorithm's standard.
+    pub(crate) fn is_valid(self) -> bool
+        ensures { result ≡ specs.is_valid self }
+    {
+        let Algorithm::Scrypt { log_n, r, p } = self;
+        1 <= log_n && log_n < 64 && 1 <= r && 1 <= p
+    }
+
+    pub(crate) fn is_affordable(self) -> bool
+        requires { specs.is_valid self ≡ true }
+        ensures { result ≡ specs.is_affordable self }
+    {
+        let Algorithm::Scrypt { log_n, r, p } = self;
+        // Above this the memory passes its limit in any case, and below it the products fit their words.
+        if log_n >= 24 {
+            return false;
+        }
+
+        let (n, r, p) = (1u128 << log_n, r as u128, p as u128);
+        128 * r * (n + p) <= MEMORY_LIMIT as u128 && 256 * r * n * p <= WORK_LIMIT as u128
+    }
+
+    /// Whether it is the same algorithm and no number is below `other`'s.
+    pub(crate) fn is_at_least(self, other: Algorithm) -> bool
+        ensures { result ≡ specs.is_at_least self other }
+    {
+        let Algorithm::Scrypt { log_n, r, p } = self;
+        let Algorithm::Scrypt { log_n: least_log_n, r: least_r, p: least_p } = other;
+        log_n >= least_log_n && r >= least_r && p >= least_p
+    }
+}
+
+/// An algorithm and its numbers, valid and within the limits.
+#[derive(Clone, Copy)]
+pub struct Cost {
+    algorithm: Algorithm,
+    ghost valid: { specs.is_valid algorithm ≡ true },
+    ghost affordable: { specs.is_affordable algorithm ≡ true },
+}
+
+impl Cost {
+    /// What `hash` uses: the least that the OWASP Password Storage Cheat Sheet recommends, as of December 2026.
+    pub fn recommended() -> Cost
+        ensures { result.algorithm ≡ specs.recommended }
+    {
+        Cost { algorithm: Algorithm::Scrypt { log_n: 17, r: 8, p: 1 } }
+    }
+
+    /// scrypt with `2^log_n` blocks of `128 * r` bytes, `p` times. `None` if a number is 0 or a limit is passed.
+    pub fn scrypt(log_n: u32, r: u32, p: u32) -> Option<Cost>
+        ensures { specs.IsCost (types.cost-Algorithm.Scrypt log_n r p) result }
+    {
+        let algorithm = Algorithm::Scrypt { log_n, r, p };
+        if algorithm.is_valid() && algorithm.is_affordable() { Some(Cost { algorithm }) } else { None }
+    }
+
+    pub(crate) fn algorithm(self) -> Algorithm
+        ensures same { result ≡ self.algorithm }
+        ensures valid { specs.is_valid result ≡ true }
+        ensures affordable { specs.is_affordable result ≡ true }
+    {
+        self.algorithm
+    }
+}

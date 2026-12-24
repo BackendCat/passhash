@@ -1,0 +1,99 @@
+//! The text of a stored password: a PHC string, https://c2sp.org/phc-strings.
+
+use super::base64::{from_base64, to_base64};
+use super::cost::Algorithm;
+
+#[derive(Drop)]
+pub(crate) struct Stored {
+    pub(crate) algorithm: Algorithm,
+    pub(crate) salt: Vec<u8>,
+    pub(crate) hash: Vec<u8>,
+}
+
+impl Stored {
+    pub(crate) fn written(&self) -> String
+        ensures { result ≡ specs.written self.now }
+    {
+        let Algorithm::Scrypt { log_n, r, p } = self.algorithm;
+        format!("$scrypt$ln={log_n},r={r},p={p}${}${}", to_base64(&self.salt), to_base64(&self.hash))
+    }
+
+    fn is_well_formed(&self) -> bool
+        ensures { result ≡ specs.is_well_formed self.now }
+    {
+        let (salt, hash) = (self.salt.len(), self.hash.len());
+        self.algorithm.is_valid() && 8 <= salt && salt <= 48 && 12 <= hash && hash <= 64
+    }
+}
+
+/// `None` if the text is not what `written` gives for a well-formed value.
+///
+/// A second spelling of a value, such as a leading zero, padding or something behind the end, is found by writing the value
+/// again. So `parse` takes anything, and has no rule of its own for any of these.
+pub(crate) fn read(text: &str) -> Option<Stored>
+    ensures sound { (it : _) → result ≡ Some it → specs.Reads text.now it }
+    ensures complete { (it : types.stored-Stored) → specs.Reads text.now it → result ≡ Some it }
+{
+    let found = parse(text.as_bytes())?;
+    if found.is_well_formed() && found.written().as_str() == text { Some(found) } else { None }
+}
+
+/// The value of a text that `written` gave. Of any other text, some value or none.
+fn parse(text: &[u8]) -> Option<Stored>
+    ensures { (it : types.stored-Stored) → specs.Reads text.now it → result ≡ Some it }
+{
+    let (_, rest) = cut(text, b'$');
+    let (name, rest) = cut(rest, b'$');
+    if name != b"scrypt" {
+        return None;
+    }
+
+    let (log_n, rest) = named_number(rest, b',');
+    let (r, rest) = named_number(rest, b',');
+    let (p, rest) = named_number(rest, b'$');
+    let (salt, hash) = cut(rest, b'$');
+    Some(Stored { algorithm: Algorithm::Scrypt { log_n, r, p }, salt: from_base64(salt), hash: from_base64(hash) })
+}
+
+/// The number in `name=number`, which ends at `mark`, and what follows the mark.
+fn named_number(text: &[u8], mark: u8) -> (u32, &[u8])
+    requires { specs.is_digit mark ≡ false }
+    ensures {
+        (name : List ℕ) → (n : ℕ) → (rest : List ℕ)
+            → specs.Lacks 61 name → n < 2 ^ 32
+            → text.now ≡ name ++ 61 ∷ (specs.decimal n ++ mark ∷ rest)
+            → (result.0 ≡ n) × (result.1.now ≡ rest)
+    }
+{
+    let (_, rest) = cut(text, b'=');
+    let (digits, rest) = cut(rest, mark);
+    (number(digits), rest)
+}
+
+/// The value of some digits. It wraps, and takes any byte for a digit.
+fn number(digits: &[u8]) -> u32
+    ensures { (n : ℕ) → n < 2 ^ 32 → digits.now ≡ specs.decimal n → result ≡ n }
+{
+    let mut value: u32 = 0;
+    for &digit in digits {
+        value = value.wrapping_mul(10).wrapping_add(digit.wrapping_sub(b'0') as u32);
+    }
+    value
+}
+
+/// What is before the first `mark`, and what is behind it. All and nothing if there is none.
+fn cut(text: &[u8], mark: u8) -> (&[u8], &[u8])
+    ensures {
+        (front rest : List ℕ) → specs.Lacks mark front → text.now ≡ front ++ mark ∷ rest
+            → (result.0.now ≡ front) × (result.1.now ≡ rest)
+    }
+{
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] == mark {
+            return (&text[..i], &text[i + 1..]);
+        }
+        i += 1;
+    }
+    (text, &[])
+}

@@ -1,0 +1,87 @@
+-- Two lists of bytes compared one by one.
+
+from Prim.Native.Nat use bit_or, bit_xor, ℕ, ◌+◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use take_next
+from Rattle.passhash.specs.Calls use is_same
+from native.Bits use bit_or-eq-zero_iff, bit_xor-eq-zero_iff
+from native.Bool use eqb
+from native.List use get_elem?, length, take, take_of_length-le
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌↔◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub same_list : (left right : List ℕ) → is_same left right ≡ true → left ≡ right
+same_list [] [] same = refl
+same_list [] (_ ∷ _) same = absurd grind
+same_list (_ ∷ _) [] same = absurd grind
+same_list (x ∷ left) (y ∷ right) same =
+    let head : x ≡ y = grind in
+    let tail : is_same left right ≡ true = grind in
+    cc only (head, same_list left right tail)
+
+pub list_same : (list : List ℕ) → is_same list list ≡ true
+list_same [] = refl
+list_same (x ∷ list) = grind (list_same list)
+
+pushed_apart : (front back : List ℕ) (x y : ℕ)
+    → front ++ [ x ] ≡ back ++ [ y ]
+    → (front ≡ back) × (x ≡ y)
+pushed_apart [] [] x y same = (refl, cc)
+pushed_apart [] (b ∷ []) x y same = absurd cc
+pushed_apart [] (b ∷ c ∷ back) x y same = absurd cc
+pushed_apart (a ∷ []) [] x y same = absurd cc
+pushed_apart (a ∷ c ∷ front) [] x y same = absurd cc
+pushed_apart (a ∷ front) (b ∷ back) x y same =
+    let rest = pushed_apart front back x y (cc only same) in
+    let head : a ≡ b = cc only same in
+    (cc only (head, rest.0), rest.1)
+
+-- One more byte: no difference so far, and none here.
+pub one_more : (left right : List ℕ) (i x y difference : ℕ)
+    → get_elem? left i ≡ some x
+    → get_elem? right i ≡ some y
+    → (difference ≡ 0) ↔ (take i left ≡ take i right)
+    → (bit_or difference (bit_xor x y) ≡ 0) ↔ (take (i + 1) left ≡ take (i + 1) right)
+one_more left right i x y difference is_x is_y so_far =
+    let grown_left = take_next left i is_x in
+    let grown_right = take_next right i is_y in
+    (λ none.
+        let parts = (bit_or-eq-zero_iff difference (bit_xor x y)).0 none in
+        let same : x ≡ y = (bit_xor-eq-zero_iff x y).0 parts.1 in
+        grown_left ∙ rw (so_far.0 parts.0, same) (sym grown_right),
+      λ same.
+        let parts = pushed_apart _ _ x y (sym grown_left ∙ same ∙ grown_right) in
+        (bit_or-eq-zero_iff difference (bit_xor x y)).1
+          (so_far.1 parts.0, (bit_xor-eq-zero_iff x y).1 parts.1))
+
+pub same_answers : (a b : Bool) → (a ≡ true) ↔ (b ≡ true) → a ≡ b
+same_answers true b (there, back) = sym (there refl)
+same_answers false true (there, back) = back refl
+same_answers false false (there, back) = refl
+
+pub same_iff : (left right : List ℕ) → (is_same left right ≡ true) ↔ (left ≡ right)
+same_iff left right = (same_list left right, λ same. rw same (list_same right))
+
+pub other_length : (left right : List ℕ) → ¬ (length left ≡ length right) → false ≡ is_same left right
+other_length left right other =
+    same_answers false (is_same left right)
+      (λ never. absurd cc, λ same. absurd (other (ap length (same_list left right same))))
+
+pub all_compared : (left right : List ℕ) (i difference : ℕ)
+    → length left ≡ length right
+    → length left ≤ i
+    → (difference ≡ 0) ↔ (take i left ≡ take i right)
+    → eqb difference 0 ≡ is_same left right
+all_compared left right i difference lengths_same ended so_far =
+    let whole_left : take i left ≡ left = take_of_length-le left ended in
+    let whole_right : take i right ≡ right = take_of_length-le right (omega (ended, lengths_same)) in
+    same_answers (eqb difference 0) (is_same left right)
+      (λ none.
+          let same = so_far.0 (grind only none) in
+          (same_iff left right).1 (sym whole_left ∙ same ∙ whole_right),
+        λ same.
+          let zero_there : difference ≡ 0 =
+            so_far.1 (whole_left ∙ (same_iff left right).0 same ∙ sym whole_right) in
+          grind only zero_there)

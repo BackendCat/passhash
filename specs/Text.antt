@@ -1,0 +1,46 @@
+-- The text of a stored password: a PHC string, https://c2sp.org/phc-strings.
+
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Numbers.Decimal use of_natural
+from Rattle.passhash.specs.Base64 use AreBytes, to_base64
+from Rattle.passhash.specs.Cost use is_valid
+from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.types use cost-Algorithm, stored-Stored
+from native.Bool use leb
+from native.List use get_elem?, length
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub decimal : ℕ → List ℕ
+decimal = of_natural
+
+-- `$scrypt$ln=LOG_N,r=R,p=P`, as ASCII codes.
+abbrev pub written_algorithm : cost-Algorithm → List ℕ
+written_algorithm (Scrypt log_n r p) =
+    [ 36, 115, 99, 114, 121, 112, 116, 36, 108, 110, 61 ] ++ decimal log_n
+    ++ [ 44, 114, 61 ] ++ decimal r
+    ++ [ 44, 112, 61 ] ++ decimal p
+
+-- The algorithm, `$`, the salt, `$` and the hash.
+abbrev pub written : stored-Stored → List ℕ
+written it = written_algorithm it.algorithm ++ [ 36 ] ++ to_base64 it.salt ++ [ 36 ] ++ to_base64 it.hash
+
+-- The lengths are those that the PHC format has for Argon2: 8 to 48 bytes of salt, and 12 to 64 of hash.
+abbrev pub is_well_formed : stored-Stored → Bool
+is_well_formed it =
+    is_valid it.algorithm && leb 8 (length it.salt) && leb (length it.salt) 48
+    && leb 12 (length it.hash) && leb (length it.hash) 64
+
+-- `text` stands for `it`.
+abbrev pub Reads : (text : List ℕ) (it : stored-Stored) → Type 0
+Reads text it =
+    (text ≡ written it) × (is_well_formed it ≡ true) × AreBytes it.salt × AreBytes it.hash
+
+abbrev pub Lacks : (mark : ℕ) (text : List ℕ) → Type 0
+Lacks mark text = (i : ℕ) → get_elem? text i ≢ some mark
+
+abbrev pub is_digit : ℕ → Bool
+is_digit byte = leb 48 byte && leb byte 57

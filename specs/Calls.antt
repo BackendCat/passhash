@@ -1,0 +1,43 @@
+-- What `hash`, `verify` and `needs_rehash` promise.
+
+from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
+from Rattle.kdf.specs.Scrypt use scrypt
+from Rattle.passhash.specs.Cost use is_affordable, is_at_least
+from Rattle.passhash.specs.Text use Reads
+from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.types use
+    Malformed, TooCostly, Unreadable, cost-Algorithm, stored-Stored
+from RattleGenerated.Prelude use Err, Ok, Result
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- The hash of a password, by the algorithm's standard.
+abbrev pub computed : (password salt : List ℕ) (algorithm : cost-Algorithm) (count : ℕ) → List ℕ
+computed password salt (Scrypt log_n r p) count = scrypt password salt (2 ^ log_n) r p count
+
+abbrev pub is_same : (left right : List ℕ) → Bool
+is_same [] [] = true
+is_same [] (_ ∷ _) = false
+is_same (_ ∷ _) [] = false
+is_same (x ∷ left) (y ∷ right) = eqb x y && is_same left right
+
+-- `text` stores the password under this salt: it stands for the hash of 32 bytes that the standard gives.
+abbrev pub IsHash : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ) → Type 0
+IsHash password salt algorithm text =
+    (it : stored-Stored) × Reads text it × (it.algorithm ≡ algorithm) × (it.salt ≡ salt)
+    × (length salt ≡ 16) × (it.hash ≡ computed password salt algorithm 32)
+
+-- What `verify` answers to a text that stands for `it`.
+abbrev pub verdict : (password : List ℕ) (it : stored-Stored) → Result Bool Unreadable
+verdict password it =
+    cond (is_affordable it.algorithm)
+      (Ok (is_same (computed password it.salt it.algorithm (length it.hash)) it.hash))
+      (Err TooCostly)
+
+abbrev pub IsAsStrong : (text : List ℕ) (least : cost-Algorithm) → Type 0
+IsAsStrong text least =
+    (it : stored-Stored) × Reads text it × (is_at_least it.algorithm least ≡ true)
+    × (16 ≤ length it.salt) × (32 ≤ length it.hash)

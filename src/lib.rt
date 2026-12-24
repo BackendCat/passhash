@@ -1,0 +1,118 @@
+//! Stores a password as one text, and checks it later.
+//!
+//! `hash` gives the text to keep, `verify` checks a password against it, and `needs_rehash` says when to replace it.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod base64;
+mod cost;
+mod stored;
+
+pub use cost::{Cost, MEMORY_LIMIT, WORK_LIMIT};
+
+use cost::Algorithm;
+use kdf::scrypt;
+use std::os::linux;
+use stored::Stored;
+
+/// Why a stored text gives no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// It is no text that `hash` or `hash_with` writes: cut, changed, or of another algorithm.
+    Malformed,
+    /// It asks for more than `MEMORY_LIMIT` or `WORK_LIMIT`. Nothing was computed.
+    TooCostly,
+}
+
+/// The system gave no random bytes, so there is no salt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoRandomness;
+
+/// The text to store for a password, at the recommended cost and with a new random salt.
+#[partial]
+#[unconfined]
+#[never_panics]
+pub fn hash(password: &[u8]) -> Result<String, NoRandomness>
+    ensures {
+        (text : _) → result ≡ Ok text
+            → (salt : List ℕ) × specs.IsHash password.now salt specs.recommended text
+    }
+{
+    let mut salt = [0; 16];
+    // Linux gives up to 256 bytes at once, without interruption.
+    if linux::getrandom(&mut salt, 0) != 16 {
+        return Err(NoRandomness);
+    }
+    Ok(hash_with(password, &salt, Cost::recommended()))
+}
+
+/// The text to store for a password, with a cost and a salt of your own. No two passwords may share a salt.
+pub fn hash_with(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
+    ensures { specs.IsHash password.now salt.now cost.algorithm result }
+{
+    let algorithm = cost.algorithm();
+    let key = computed(password, salt, algorithm, 32);
+    Stored { algorithm, salt: salt.to_vec(), hash: key }.written()
+}
+
+/// Whether the password is the one that the stored text was made of.
+///
+/// The time that this takes says nothing about where two hashes differ, but that is not proved.
+pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
+    ensures verdict {
+        (it : types.stored-Stored) → specs.Reads stored.now it → result ≡ specs.verdict password.now it
+    }
+    ensures malformed {
+        ((it : types.stored-Stored) → ¬ specs.Reads stored.now it) → result ≡ Err types.Malformed
+    }
+{
+    let Some(it) = stored::read(stored) else { return Err(Unreadable::Malformed) };
+    if !it.algorithm.is_affordable() {
+        return Err(Unreadable::TooCostly);
+    }
+
+    let key = computed(password, &it.salt, it.algorithm, it.hash.len());
+    Ok(is_same(&key, &it.hash))
+}
+
+/// Whether to replace a stored text at the next login: it is weaker than what `hash` makes now, or unreadable.
+pub fn needs_rehash(stored: &str) -> bool
+    ensures { result ≡ false ↔ specs.IsAsStrong stored.now specs.recommended }
+{
+    is_weaker(stored, Cost::recommended())
+}
+
+/// Whether a stored text is of another algorithm than `cost`, or below it in one of its numbers or lengths, or unreadable.
+pub fn is_weaker(stored: &str, cost: Cost) -> bool
+    ensures { result ≡ false ↔ specs.IsAsStrong stored.now cost.algorithm }
+{
+    let Some(it) = stored::read(stored) else { return true };
+    !(it.algorithm.is_at_least(cost.algorithm()) && it.salt.len() >= 16 && it.hash.len() >= 32)
+}
+
+fn computed(password: &[u8], salt: &[u8], algorithm: Algorithm, count: usize) -> Vec<u8>
+    requires count { count ≤ 64 }
+    requires algorithm { specs.is_valid algorithm ≡ true }
+    requires affordable { specs.is_affordable algorithm ≡ true }
+    ensures length { length result ≡ count }
+    ensures value { result ≡ specs.computed password.now salt.now algorithm count }
+{
+    let Algorithm::Scrypt { log_n, r, p } = algorithm;
+    scrypt(password, salt, 1 << log_n, r as usize, p as usize, count)
+}
+
+/// Looks at every byte, wherever the first difference is.
+fn is_same(left: &[u8], right: &[u8]) -> bool
+    ensures { result ≡ specs.is_same left.now right.now }
+{
+    if left.len() != right.len() {
+        return false;
+    }
+
+    let mut difference = 0;
+    for i in 0..left.len() {
+        difference |= left[i] ^ right[i];
+    }
+    difference == 0
+}

@@ -1,0 +1,51 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
+from Rattle.passhash.crate.given use
+    base64-from_base64-given, base64-to_base64-given, is_same-given, stored-cut-given,
+    stored-number-given
+from Rattle.passhash.specs.Base64 use AreBytes, to_base64
+from Rattle.passhash.specs.Lemmas.Base64 use Rest
+from native.List use get_elem?, length, take
+from std.List use List, ◌++◌
+from std.Logic use ◌↔◌, ◌≢◌
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub is_same {𝓁} : is_same-given {𝓁, _}
+is_same = record {
+  loop-i = λ now.
+      (now.difference ≡ 0) ↔ (take now.i now.left.now ≡ take now.i now.right.now);
+}
+
+abbrev pub base64-to_base64 {𝓁} : base64-to_base64-given {𝓁, _}
+base64-to_base64 = record {
+  loop-rest = λ now. now.text ++ to_base64 now.rest.now ≡ to_base64 now.args.bytes.now;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub base64-from_base64 {𝓁} : base64-from_base64-given {𝓁, _}
+base64-from_base64 = record {
+  loop-rest = λ now.
+      (bytes : List ℕ)
+      → AreBytes bytes
+      → now.args.text.now ≡ to_base64 bytes
+      → Rest bytes now.bytes now.rest.now;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub stored-number {𝓁} : stored-number-given {𝓁, _}
+stored-number = record {
+  loop-digit = λ now.
+      AreDigits now.digits.now
+      → AreDigits now.digit-iterator
+        × (value_after now.value now.digit-iterator % 2 ^ 32
+          ≡ value_after 0 now.digits.now % 2 ^ 32);
+}
+
+abbrev pub stored-cut {𝓁} : stored-cut-given {𝓁, _}
+stored-cut = record {
+  loop-i = λ now. (j : ℕ) → j < now.i → get_elem? now.text.now j ≢ some now.mark;
+  loop-i-measure = λ now. length now.text - now.i;
+}

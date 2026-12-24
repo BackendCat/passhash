@@ -1,0 +1,33 @@
+-- The algorithms with their numbers: which numbers their standards allow, and which cost too much here.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
+from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.types use cost-Algorithm, cost-Cost
+from native.Bool use leb, ltb
+from std.Bool use Bool, true, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- scrypt: RFC 7914, section 6. N is a power of two above 1, and its exponent is stored.
+abbrev pub is_valid : cost-Algorithm → Bool
+is_valid (Scrypt log_n r p) =
+    leb 1 log_n && ltb log_n 64 && leb 1 r && ltb r (2 ^ 32) && leb 1 p && ltb p (2 ^ 32)
+
+-- At most 2^30 bytes for the table and the blocks, and at most 2^32 bytes to be mixed: each block of 128 r bytes is mixed
+-- 2 N p times.
+abbrev pub is_affordable : cost-Algorithm → Bool
+is_affordable (Scrypt log_n r p) =
+    leb (128 * r * (2 ^ log_n + p)) (2 ^ 30) && leb (2 * (128 * r) * 2 ^ log_n * p) (2 ^ 32)
+
+-- OWASP Password Storage Cheat Sheet, as of December 2026.
+abbrev pub recommended : cost-Algorithm
+recommended = Scrypt 17 8 1
+
+abbrev pub is_at_least : (it other : cost-Algorithm) → Bool
+is_at_least (Scrypt log_n r p) (Scrypt least_log_n least_r least_p) =
+    leb least_log_n log_n && leb least_r r && leb least_p p
+
+-- What a constructor of `Cost` gives: these numbers if they are valid and within the limits, and else nothing.
+abbrev pub IsCost : cost-Algorithm → Option cost-Cost → Type 0
+IsCost algorithm (some it) = it.algorithm ≡ algorithm
+IsCost algorithm none = ¬ ((is_valid algorithm ≡ true) × (is_affordable algorithm ≡ true))

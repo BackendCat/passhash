@@ -1,0 +1,101 @@
+-- Texts that are cut at a mark, and the numbers in them.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_bound, at_end, at_front
+from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
+from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, of_natural, value_after
+from Rattle.passhash.specs.Text use Lacks, is_digit
+from native.Bool use ltb
+from native.List use drop, drop_left, get_elem?, length, length-append, take, take_left
+from std.Bool use cond, false
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub lacks-nil : (mark : ℕ) → Lacks mark []
+lacks-nil mark i is_mark = grind
+
+pub lacks-cons :
+    (mark byte : ℕ) (text : List ℕ) → byte ≢ mark → Lacks mark text → Lacks mark (byte ∷ text)
+lacks-cons mark byte text other rest zero is_mark = other grind
+lacks-cons mark byte text other rest (suc i) is_mark = rest i is_mark
+
+pub lacks-append : (mark : ℕ) (front back : List ℕ)
+    → Lacks mark front
+    → Lacks mark back
+    → Lacks mark (front ++ back)
+lacks-append mark [] back in_front in_back = in_back
+lacks-append mark (byte ∷ front) back in_front in_back =
+    lacks-cons mark byte (front ++ back) (λ same. in_front 0 (ap some same))
+      (lacks-append mark front back (λ i. in_front (suc i)) in_back)
+
+-- The first mark is where the text in front of it ends.
+first_mark : (mark i : ℕ) (front rest : List ℕ)
+    → Lacks mark front
+    → get_elem? (front ++ mark ∷ rest) i ≡ some mark
+    → ((j : ℕ) → j < i → get_elem? (front ++ mark ∷ rest) j ≢ some mark)
+    → i ≡ length front
+first_mark mark i front rest lacks here before =
+    let order : (i < length front) ⊎ (i ≡ length front) ⊎ (length front < i) = omega in
+    elim order [
+      | inl inside ↦ absurd (lacks i (sym (at_front front (mark ∷ rest) i inside) ∙ here))
+      | inr (inl same) ↦ same
+      | inr (inr behind) ↦
+          absurd (before (length front) behind (at_back front (mark ∷ rest) (length front) 0 omega))
+    ]
+
+pub cut_here : (mark i : ℕ) (text front rest : List ℕ)
+    → Lacks mark front
+    → text ≡ front ++ mark ∷ rest
+    → get_elem? text i ≡ some mark
+    → ((j : ℕ) → j < i → get_elem? text j ≢ some mark)
+    → (take i text ≡ front) × (drop (i + 1) text ≡ rest)
+cut_here mark i text front rest lacks split here before =
+    let place : i ≡ length front =
+      first_mark mark i front rest lacks (ap (λ text. get_elem? text i) (sym split) ∙ here)
+        λ j below is_mark. before j below (ap (λ text. get_elem? text j) split ∙ is_mark) in
+    let after : i + 1 ≡ length (front ++ [ mark ]) = omega (place, length-append front [ mark ]) in
+    (rw (split, place) (take_left front (mark ∷ rest)),
+      rw (split, after, sym (append_assoc front [ mark ] rest)) (drop_left (front ++ [ mark ]) rest))
+
+pub mark_is_there : (mark : ℕ) (text front rest : List ℕ)
+    → text ≡ front ++ mark ∷ rest
+    → ((j : ℕ) → j < length text → get_elem? text j ≢ some mark)
+    → ⊥
+mark_is_there mark text front rest split none =
+    let here : get_elem? text (length front) ≡ some mark =
+      ap (λ text. get_elem? text (length front)) split
+      ∙ at_back front (mark ∷ rest) (length front) 0 omega in
+    none (length front) (at_bound text (length front) here) here
+
+-- ---- Numbers
+
+digits_lack : (mark : ℕ) (text : List ℕ) → is_digit mark ≡ false → AreDigits text → Lacks mark text
+digits_lack mark [] other all = lacks-nil mark
+digits_lack mark (byte ∷ text) other all =
+    lacks-cons mark byte text (λ same. grind only (same, other, all.0))
+      (digits_lack mark text other all.1)
+
+pub number_lacks : (mark n : ℕ) → is_digit mark ≡ false → Lacks mark (of_natural n)
+number_lacks mark n other = digits_lack mark (of_natural n) other (is_numeral n).1
+
+-- Digits that are read into a word of 32 bits, which wraps.
+pub value_wraps : (value : ℕ) (digits : List ℕ)
+    → value_after (value % 2 ^ 32) digits % 2 ^ 32 ≡ value_after value digits % 2 ^ 32
+value_wraps value [] = omega
+value_wraps value (byte ∷ digits) =
+    let same : (value % 2 ^ 32 * 10 + (byte - digit 0)) % 2 ^ 32
+          ≡ (value * 10 + (byte - digit 0)) % 2 ^ 32 =
+      omega in
+    sym (value_wraps (value % 2 ^ 32 * 10 + (byte - digit 0)) digits)
+    ∙ ap (λ value. value_after value digits % 2 ^ 32) same
+    ∙ value_wraps (value * 10 + (byte - digit 0)) digits
+
+-- One more digit is read.
+pub one_digit : (value byte next whole : ℕ) (digits : List ℕ)
+    → next ≡ (value * 10 + (byte - digit 0)) % 2 ^ 32
+    → value_after value (byte ∷ digits) % 2 ^ 32 ≡ whole
+    → value_after next digits % 2 ^ 32 ≡ whole
+one_digit value byte next whole digits is_next so_far =
+    rw is_next (value_wraps (value * 10 + (byte - digit 0)) digits) ∙ so_far
