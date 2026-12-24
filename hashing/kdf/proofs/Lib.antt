@@ -310,49 +310,49 @@ scrypt-ro_mix-loop-mixed-2-preserved known =
 
 pub scrypt-scrypt-words_of-blocks-requires {𝓁} : scrypt-scrypt-words_of-blocks-requires-goal {𝓁}
 scrypt-scrypt-words_of-blocks-requires known =
-    let size : length known.deref.result.now ≡ 128 * known.args.params.r * known.args.params.p =
+    let size : length known.deref.result.now ≡ 128 * known.args.r * known.args.p =
       grind in
     omega size
 
 pub scrypt-scrypt-index-requires {𝓁} : scrypt-scrypt-index-requires-goal {𝓁}
 scrypt-scrypt-index-requires known =
-    let size : length known.deref-2.result.now ≡ 32 * known.args.params.r * known.args.params.p =
-      let bytes : length known.deref.result.now ≡ 128 * known.args.params.r * known.args.params.p =
+    let size : length known.deref-2.result.now ≡ 32 * known.args.r * known.args.p =
+      let bytes : length known.deref.result.now ≡ 128 * known.args.r * known.args.p =
         grind in
       let words : length known.deref-2.result.now ≡ length known.words_of-blocks.result = grind in
       omega (bytes, words, known.words_of-blocks.ensures.length) in
-    let within = mul-le-mul_left (32 * known.args.params.r) known.loop-i-test.is in
+    let within = mul-le-mul_left (32 * known.args.r) known.loop-i-test.is in
     (omega, omega (size, within))
 
 pub scrypt-scrypt-ro_mix-requires-clause-block {𝓁} :
     scrypt-scrypt-ro_mix-requires-clause-block-goal {𝓁}
 scrypt-scrypt-ro_mix-requires-clause-block known =
-    let valid = known.ranges.params-invariant.valid in
-    let within = mul-le-mul_left (32 * known.args.params.r) known.loop-i-test.is in
-    let picked : length known.index.result.now ≡ 32 * known.args.params.r =
-      let bytes : length known.deref.result.now ≡ 128 * known.args.params.r * known.args.params.p =
+    let valid = known.requires.valid in
+    let within = mul-le-mul_left (32 * known.args.r) known.loop-i-test.is in
+    let picked : length known.index.result.now ≡ 32 * known.args.r =
+      let bytes : length known.deref.result.now ≡ 128 * known.args.r * known.args.p =
         grind in
       let words : length known.deref-2.result.now ≡ length known.words_of-blocks.result = grind in
       grind (lengths, bytes, words, known.words_of-blocks.ensures.length, within) in
-    ((known.args.params.r, valid.1, picked),
-      let product : length known.index.result.now * known.args.params.n
-            ≡ 32 * known.args.params.r * known.args.params.n =
-          ap (λ width. width * known.args.params.n) picked in
+    ((known.args.r, valid.1, picked),
+      let product : length known.index.result.now * known.args.n
+            ≡ 32 * known.args.r * known.args.n =
+          ap (λ width. width * known.args.n) picked in
         omega (product, valid.3))
 
 pub scrypt-scrypt-loop-i-preserved {𝓁} : scrypt-scrypt-loop-i-preserved-goal {𝓁}
 scrypt-scrypt-loop-i-preserved known =
     let next : (known.loop-i.i + 1) % (address_space known.target) ≡ known.loop-i.i + 1 = grind in
-    let within = mul-le-mul_left (32 * known.args.params.r) known.loop-i-test.is in
-    let picked : known.index.result.now ≡ part (32 * known.args.params.r)
+    let within = mul-le-mul_left (32 * known.args.r) known.loop-i-test.is in
+    let picked : known.index.result.now ≡ part (32 * known.args.r)
           known.words_of-blocks.result known.loop-i.i =
       known.index.ensures.value
       ∙ ap
           (λ words.
-            drop (32 * known.args.params.r * known.loop-i.i)
-              (take (32 * known.args.params.r * (known.loop-i.i + 1)) words))
+            drop (32 * known.args.r * known.loop-i.i)
+              (take (32 * known.args.r * (known.loop-i.i + 1)) words))
           known.deref-2.ensures.value
-      ∙ between-part (32 * known.args.params.r) known.loop-i.i known.words_of-blocks.result in
+      ∙ between-part (32 * known.args.r) known.loop-i.i known.words_of-blocks.result in
     let pushed : known.borrow-extend_from_slice.new ≡ known.loop-i.mixed ++ known.ro_mix.result =
       grind with_elements in
     rw next (
@@ -361,25 +361,25 @@ scrypt-scrypt-loop-i-preserved known =
       ∙ sym (
           joined-next
             (λ i.
-              ro_mix (part (32 * known.args.params.r) known.words_of-blocks.result i)
-                known.args.params.n)
+              ro_mix (part (32 * known.args.r) known.words_of-blocks.result i)
+                known.args.n)
             known.loop-i.i))
 
 pub scrypt-scrypt-returns {𝓁} : scrypt-scrypt-returns-goal {𝓁}
 unfolding scrypt
 scrypt-scrypt-returns known =
-    let all : known.loop-i.i ≡ known.args.params.p = grind in
-    let count : 128 * known.args.params.r * known.args.params.p
-        ≡ known.args.params.p * 128 * known.args.params.r =
+    let all : known.loop-i.i ≡ known.args.p = grind in
+    let count : 128 * known.args.r * known.args.p
+        ≡ known.args.p * 128 * known.args.r =
       omega in
     let first : known.pbkdf2_hmac_sha256.result ≡ derived known.args.password.now
-          known.args.salt.now 1 (known.args.params.p * 128 * known.args.params.r) =
+          known.args.salt.now 1 (known.args.p * 128 * known.args.r) =
       known.pbkdf2_hmac_sha256.ensures.value
       ∙ ap (derived known.args.password.now known.args.salt.now 1) count in
     let bytes : known.deref.result.now ≡ known.pbkdf2_hmac_sha256.result = grind in
     let blocks : known.words_of-blocks.result ≡ words_of (
           derived known.args.password.now known.args.salt.now 1
-            (known.args.params.p * 128 * known.args.params.r)) =
+            (known.args.p * 128 * known.args.r)) =
       known.words_of-blocks.ensures.value ∙ ap words_of (bytes ∙ first) in
     let mixed : known.deref-4.result.now ≡ known.loop-i.mixed = grind in
     let last : known.deref-5.result.now ≡ known.bytes_of.result = grind in
