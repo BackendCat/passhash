@@ -1,6 +1,7 @@
 //! Runs one call for each line of its input, `CALL ARGUMENT..`, and prints the result, so that a script can compare it
 //! with another implementation. Bytes are written in hexadecimal, with `-` for none.
 
+use blake2b::blake2b;
 use kdf::{hmac_sha256, pbkdf2_hmac_sha256, scrypt};
 use passhash::{Cost, Unreadable, hash, hash_with, is_weaker, needs_rehash, verify};
 use sha256::sha256;
@@ -20,6 +21,7 @@ fn main() -> u8 {
 fn answer(words: &[&str]) -> String {
     let result = match (words[0], &words[1..]) {
         ("sha256", [message]) => sha256(&bytes(message)).to_vec(),
+        ("blake2b", [message, count]) => blake2b(&bytes(message), number(count) as usize),
         ("hmac", [key, message]) => hmac_sha256(&bytes(key), &bytes(message)).to_vec(),
         ("pbkdf2", [password, salt, iterations, count]) => {
             pbkdf2_hmac_sha256(&bytes(password), &bytes(salt), number(iterations), number(count) as usize)

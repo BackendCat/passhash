@@ -60,6 +60,12 @@ def sha256_cases():
         yield f"sha256 {shown(message)}", hashlib.sha256(message).hexdigest()
 
 
+def blake2b_cases():
+    for size in list(range(260)) + [draw.randrange(5000) for _ in range(300)]:
+        message, count = draw.randbytes(size), draw.randrange(1, 65)
+        yield f"blake2b {shown(message)} {count}", hashlib.blake2b(message, digest_size=count).hexdigest()
+
+
 def hmac_cases():
     for size in list(range(131)) + [draw.randrange(1000) for _ in range(200)]:
         key, message = draw.randbytes(size), draw.randbytes(draw.randrange(300))
@@ -240,6 +246,7 @@ def hashes():
 
 check("vectors", vectors())
 check("sha256", sha256_cases())
+check("blake2b", blake2b_cases())
 check("hmac", hmac_cases())
 check("pbkdf2", pbkdf2_cases())
 check("scrypt", scrypt_cases())
