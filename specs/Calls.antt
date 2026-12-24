@@ -28,7 +28,8 @@ is_same (x ∷ left) (y ∷ right) = eqb x y && is_same left right
 abbrev pub IsHash : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ) → Type 0
 IsHash password salt algorithm text =
     (it : stored-Stored) × Reads text it × (it.algorithm ≡ algorithm) × (it.salt ≡ salt)
-    × (length salt ≡ 16) × (it.hash ≡ computed password salt algorithm 32)
+    × (it.hash ≡ computed password salt algorithm 32)
+    × (length salt ≡ 16) × (length it.hash ≡ 32)
 
 -- What `verify` answers to a text that stands for `it`.
 abbrev pub verdict : (password : List ℕ) (it : stored-Stored) → Result Bool Unreadable

@@ -347,5 +347,5 @@ hash_with-returns known =
     let salt_length : length known.args.salt.now ≡ 16 = known.ranges.salt-length in
     let well : is_well_formed it ≡ true =
       grind only (known.algorithm-algorithm.ensures.valid, is_salt, salt_length, known.computed-key.ensures.length) in
-    (it, (known.written.ensures.value, well, known.to_vec.range-facts.1, known.computed-key.range-facts.1), same, is_salt, salt_length,
-      known.computed-key.ensures.value ∙ rw same refl)
+    (it, (known.written.ensures.value, well, known.to_vec.range-facts.1, known.computed-key.range-facts.1), same, is_salt,
+      known.computed-key.ensures.value ∙ rw same refl, salt_length, known.computed-key.ensures.length)
