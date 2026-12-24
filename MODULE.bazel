@@ -1,0 +1,9 @@
+"""Stores passwords as one text and checks them, in Rattle."""
+
+module(name = "passhash")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = ".cache/upstream/rattle",  # .bazelrc has this path too.
+)
