@@ -1,0 +1,45 @@
+-- The numbers of scrypt in machine words.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.passhash.specs.Cost use is_affordable, is_valid
+from Rattle.passhash.types.cost-Algorithm use Scrypt
+from native.Bits use two-pow-le-two-pow
+from native.Bool use leb
+from native.Nat use le_of_lt, mul-le-mul
+from std.Bool use false, true
+from std.Path use refl, ◌≡◌
+
+pub few_blocks : (log_n : ℕ) → log_n < 24 → (2 ^ log_n ≤ 2 ^ 23) × (1 * 2 ^ log_n % 2 ^ 128 ≡ 2 ^ log_n)
+few_blocks log_n few =
+    let small : 2 ^ log_n ≤ 2 ^ 23 = two-pow-le-two-pow log_n 23 omega in
+    (small, grind only small)
+
+pub memory_fits : (n r p : ℕ) → n ≤ 2 ^ 23 → r < 2 ^ 32 → p < 2 ^ 32 → 128 * r * (n + p) < 2 ^ 128
+memory_fits n r p few small_r small_p =
+    let sum : n + p ≤ 2 ^ 33 = omega in
+    let most : r * (n + p) ≤ 2 ^ 32 * 2 ^ 33 = mul-le-mul (le_of_lt small_r) sum in
+    omega only most
+
+-- From 2^24 blocks on, the smallest block already takes twice the limit.
+pub too_many : (log_n r p : ℕ)
+    → is_valid (Scrypt log_n r p) ≡ true
+    → 24 ≤ log_n
+    → is_affordable (Scrypt log_n r p) ≡ false
+too_many log_n r p valid many =
+    let blocks : 2 ^ 24 ≤ 2 ^ log_n = two-pow-le-two-pow 24 log_n many in
+    let some_r : 1 ≤ r = grind only valid in
+    let sum : 2 ^ 24 ≤ 2 ^ log_n + p = omega only blocks in
+    let memory : 1 * 2 ^ 24 ≤ r * (2 ^ log_n + p) = mul-le-mul some_r sum in
+    let over : leb (128 * r * (2 ^ log_n + p)) (2 ^ 30) ≡ false = grind only memory in
+    rw over refl
+
+pub affordable_numbers : (log_n r p words : ℕ)
+    → words ≡ 2 ^ 64
+    → is_valid (Scrypt log_n r p) ≡ true
+    → is_affordable (Scrypt log_n r p) ≡ true
+    → let n = 1 * 2 ^ log_n % words in (1 < n) × (1 ≤ r) × (1 ≤ p) × (128 * r * (n + p) ≤ 2 ^ 30)
+affordable_numbers log_n r p words width valid affordable =
+    let small : 2 ^ log_n ≤ 2 ^ 63 = two-pow-le-two-pow log_n 63 (grind only valid) in
+    let above : 2 ^ 1 ≤ 2 ^ log_n = two-pow-le-two-pow 1 log_n (grind only valid) in
+    let same : 1 * 2 ^ log_n % words ≡ 2 ^ log_n = rw width (grind only small) in
+    rw same (omega only above, grind only valid, grind only valid, grind only affordable)

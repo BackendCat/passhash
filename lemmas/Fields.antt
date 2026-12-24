@@ -1,0 +1,44 @@
+-- Where each part of a stored text begins.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.passhash.specs.Base64 use to_base64
+from Rattle.passhash.specs.Text use Reads, decimal, is_well_formed, written_algorithm
+from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.types use cost-Algorithm, stored-Stored
+from std.Bool use true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub numbers_of : (algorithm : cost-Algorithm)
+    → (log_n : ℕ) × (r : ℕ) × (p : ℕ) × (algorithm ≡ Scrypt log_n r p)
+numbers_of (Scrypt log_n r p) = (log_n, r, p, refl)
+
+abbrev pub from_salt : stored-Stored → List ℕ
+from_salt it = to_base64 it.salt ++ 36 ∷ to_base64 it.hash
+
+abbrev pub from_p : (p : ℕ) → stored-Stored → List ℕ
+from_p p it = 112 ∷ 61 ∷ (decimal p ++ 36 ∷ from_salt it)
+
+abbrev pub from_r : (r p : ℕ) → stored-Stored → List ℕ
+from_r r p it = 114 ∷ 61 ∷ (decimal r ++ 44 ∷ from_p p it)
+
+abbrev pub from_log_n : (log_n r p : ℕ) → stored-Stored → List ℕ
+from_log_n log_n r p it = 108 ∷ 110 ∷ 61 ∷ (decimal log_n ++ 44 ∷ from_r r p it)
+
+abbrev pub scrypt_name : List ℕ
+scrypt_name = [ 115, 99, 114, 121, 112, 116 ]
+
+pub text_is : (text : List ℕ) (it : stored-Stored) (log_n r p : ℕ)
+    → it.algorithm ≡ Scrypt log_n r p
+    → Reads text it
+    → text ≡ 36 ∷ (scrypt_name ++ 36 ∷ from_log_n log_n r p it)
+text_is text it log_n r p is reads =
+    reads.0
+    ∙ ap (λ algorithm. written_algorithm algorithm ++ [ 36 ] ++ to_base64 it.salt ++ [ 36 ] ++ to_base64 it.hash) is
+    ∙ simp append_assoc
+
+pub numbers_fit : (it : stored-Stored) (log_n r p : ℕ)
+    → it.algorithm ≡ Scrypt log_n r p
+    → is_well_formed it ≡ true
+    → (log_n < 2 ^ 32) × (r < 2 ^ 32) × (p < 2 ^ 32)
+numbers_fit it log_n r p is well = (grind, grind, grind)

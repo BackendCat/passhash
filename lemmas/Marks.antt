@@ -5,9 +5,9 @@ from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_bound, at_end, at_
 from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
 from Rattle.core.specs.Numbers.Decimal use AreDigits, digit, of_natural, value_after
 from Rattle.passhash.specs.Text use Lacks, is_digit
-from native.Bool use ltb
+from native.Bool use eqb, ltb
 from native.List use drop, drop_left, get_elem?, length, length-append, take, take_left
-from std.Bool use cond, false
+from std.Bool use Bool, false, not, true, ◌&&◌
 from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use some
@@ -20,6 +20,16 @@ pub lacks-cons :
     (mark byte : ℕ) (text : List ℕ) → byte ≢ mark → Lacks mark text → Lacks mark (byte ∷ text)
 lacks-cons mark byte text other rest zero is_mark = other grind
 lacks-cons mark byte text other rest (suc i) is_mark = rest i is_mark
+
+abbrev pub has_none : (mark : ℕ) (text : List ℕ) → Bool
+has_none mark [] = true
+has_none mark (byte ∷ text) = not (eqb byte mark) && has_none mark text
+
+-- For a text that is written out: the test computes.
+pub lacks_it : (mark : ℕ) (text : List ℕ) → has_none mark text ≡ true → Lacks mark text
+lacks_it mark [] none = lacks-nil mark
+lacks_it mark (byte ∷ text) none =
+    lacks-cons mark byte text (grind only none) (lacks_it mark text (grind only none))
 
 pub lacks-append : (mark : ℕ) (front back : List ℕ)
     → Lacks mark front

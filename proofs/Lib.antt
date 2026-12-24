@@ -8,22 +8,31 @@ from Rattle.passhash.crate.needs use
     base64-from_base64-loop-rest-preserved-goal, base64-from_base64-returns-goal,
     base64-to_base64-loop-rest-preserved-goal, base64-to_base64-returns-goal,
     is_same-loop-i-preserved-goal, is_same-returns-goal, is_same-returns-then-len-len-goal,
+    computed-scrypt-requires-clause-valid-goal, cost-impl-Algorithm-is_affordable-overflow_add-n-goal,
+    cost-impl-Algorithm-is_affordable-overflow_mul-r-2-goal, cost-impl-Algorithm-is_affordable-returns-goal,
+    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal, hash_with-returns-goal, stored-parse-returns-goal, stored-parse-returns-then-not-eq-goal,
     stored-cut-returns-goal, stored-cut-returns-then-text-mark-goal,
     stored-named_number-returns-goal, stored-number-loop-digit-preserved-goal,
     stored-number-returns-goal
 from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
 from Rattle.passhash.specs.Base64 use symbol, to_base64
+from Rattle.passhash.specs.Cost use is_affordable, is_valid
 from Rattle.passhash.specs.Lemmas.Base64 use
-    encoded, first_three, just_one, just_two, no_byte, pushed_four, pushed_three, pushed_two, read_group, read_none, read_one, read_two,
+    base64_lacks, encoded, first_three, just_one, just_two, no_byte, pushed_four, pushed_three, pushed_two, read_group, read_none, read_one, read_two,
     to_base64-group, to_base64-nil, to_base64-one, to_base64-two
 from Rattle.passhash.specs.Lemmas.Bytes use all_compared, one_more, other_length
-from Rattle.passhash.specs.Lemmas.Marks use cut_here, mark_is_there, number_lacks, one_digit
-from Rattle.passhash.specs.Text use decimal
+from Rattle.passhash.specs.Lemmas.Costs use affordable_numbers, few_blocks, memory_fits, too_many
+from Rattle.passhash.specs.Lemmas.Fields use from_log_n, from_p, from_r, from_salt, numbers_fit, numbers_of, scrypt_name, text_is
+from Rattle.passhash.specs.Lemmas.Marks use cut_here, lacks_it, mark_is_there, number_lacks, one_digit
+from Rattle.passhash.specs.Text use decimal, is_well_formed
+from Rattle.passhash.types use stored-Stored
+from RattleLanguage.Target use address_space
 from native.List use drop, elements, get_elem?, length, lengths, take
+from std.Bool use true
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)
 
@@ -93,7 +102,11 @@ stored-number-loop-digit-preserved known digits =
     let shape : AreDigits (known.in-Some.field-0.now ∷ known.borrow-next.new)
           × (value_after known.loop-digit.value (known.in-Some.field-0.now ∷ known.borrow-next.new) % 2 ^ 32
             ≡ value_after 0 known.args.digits.now % 2 ^ 32) =
-      rw (sym split) read in
+      subst
+        (λ left. AreDigits left
+          × (value_after known.loop-digit.value left % 2 ^ 32
+            ≡ value_after 0 known.args.digits.now % 2 ^ 32))
+        split read in
     let is_next : known.wrapping_add-value.result
           ≡ (known.loop-digit.value * 10 + (known.in-Some.field-0.now - 48)) % 2 ^ 32 =
       let digit = known.wrapping_sub.ensures.exact shape.0.0.0 in
@@ -142,8 +155,8 @@ base64-to_base64-returns known =
       | inl way ↦
           let a = way.element-rest.value in
           let b = way.element-rest-2.value in
-          let small_a : a < 256 = way.ranges-a.a in
-          let small_b : b < 256 = way.ranges-b.b in
+          let small_a : a < 256 = way.ranges-rest.value in
+          let small_b : b < 256 = way.ranges-rest-2.value in
           let split : rest ≡ [ a, b ] =
             just_two rest a b (sym known.len.ensures.value ∙ way.if-len-eq2.is) way.element-rest.is
               way.element-rest-2.is in
@@ -246,3 +259,93 @@ base64-from_base64-returns known bytes all same =
           ∙ read_none bytes known.loop-rest.bytes rest
             (omega only (known.len.ensures.value, way.if-len-ge2.is)) read
     ]
+
+-- ---- Costs
+
+pub cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24 {𝓁} :
+    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal {𝓁}
+cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24 known =
+    let it = known.fields_of-self in
+    rw it.is (sym (too_many it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) known.if-log_n-ge24.is))
+
+pub cost-impl-Algorithm-is_affordable-overflow_add-n {𝓁} :
+    cost-impl-Algorithm-is_affordable-overflow_add-n-goal {𝓁}
+cost-impl-Algorithm-is_affordable-overflow_add-n known =
+    let it = known.fields_of-self in
+    let few = few_blocks it.log_n known.if-log_n-ge24.is in
+    rw few.1 (omega only (few.0, known.ranges-fields_of-self.self-p))
+
+pub cost-impl-Algorithm-is_affordable-overflow_mul-r-2 {𝓁} :
+    cost-impl-Algorithm-is_affordable-overflow_mul-r-2-goal {𝓁}
+cost-impl-Algorithm-is_affordable-overflow_mul-r-2 known =
+    let it = known.fields_of-self in
+    let few = few_blocks it.log_n known.if-log_n-ge24.is in
+    rw few.1
+      (memory_fits (2 ^ it.log_n) it.r it.p few.0 known.ranges-fields_of-self.self-r known.ranges-fields_of-self.self-p)
+
+pub cost-impl-Algorithm-is_affordable-returns {𝓁} : cost-impl-Algorithm-is_affordable-returns-goal {𝓁}
+cost-impl-Algorithm-is_affordable-returns known =
+    let it = known.fields_of-self in
+    let few = few_blocks it.log_n known.if-log_n-ge24.is in
+    rw (it.is) (elim known.after-if-r.branch [
+        | inl way ↦ grind only (few.1, way.value-is, way.if-r.is, way.if-r-then-r.is)
+        | inr way ↦ elim way.not-then-r.branch [
+            | inl over ↦ grind only (few.1, way.value-is, over.if-r.is)
+            | inr over ↦ grind only (few.1, way.value-is, over.if-r-then-r.is)
+          ]
+      ])
+
+pub computed-scrypt-requires-clause-valid {𝓁} : computed-scrypt-requires-clause-valid-goal {𝓁}
+computed-scrypt-requires-clause-valid known =
+    let it = known.fields_of-algorithm in
+    affordable_numbers it.log_n it.r it.p (address_space known.target) known.wide_words.address_space
+      (sym (ap is_valid it.is) ∙ known.requires.algorithm)
+      (sym (ap is_affordable it.is) ∙ known.requires.affordable)
+
+-- ---- Reading
+
+pub stored-parse-returns-then-not-eq {𝓁} : stored-parse-returns-then-not-eq-goal {𝓁}
+stored-parse-returns-then-not-eq known it reads =
+    let numbers = numbers_of it.algorithm in
+    let behind = from_log_n numbers.0 numbers.1 numbers.2 it in
+    let split = text_is known.args.text.now it numbers.0 numbers.1 numbers.2 numbers.3 reads in
+    let rest = known.cut-rest.ensures.value [] (scrypt_name ++ 36 ∷ behind) (lacks_it 36 [] refl) split in
+    let name = known.cut-name.ensures.value scrypt_name behind (lacks_it 36 scrypt_name refl) rest.1 in
+    absurd (grind (name.0, known.eq.ensures.value, known.if-not-eq.is))
+
+pub stored-parse-returns {𝓁} : stored-parse-returns-goal {𝓁}
+stored-parse-returns known it reads =
+    let numbers = numbers_of it.algorithm in
+    let log_n = numbers.0 in
+    let r = numbers.1 in
+    let p = numbers.2 in
+    let fit = numbers_fit it log_n r p numbers.3 reads.1 in
+    let split = text_is known.args.text.now it log_n r p numbers.3 reads in
+    let behind = from_log_n log_n r p it in
+    let rest = known.cut-rest.ensures.value [] (scrypt_name ++ 36 ∷ behind) (lacks_it 36 [] refl) split in
+    let name = known.cut-name.ensures.value scrypt_name behind (lacks_it 36 scrypt_name refl) rest.1 in
+    let is_log_n =
+      known.named_number-log_n.ensures.value [ 108, 110 ] log_n (from_r r p it)
+        (lacks_it 61 [ 108, 110 ] refl) fit.0 name.1 in
+    let is_r =
+      known.named_number-r.ensures.value [ 114 ] r (from_p p it) (lacks_it 61 [ 114 ] refl) fit.1 is_log_n.1 in
+    let is_p =
+      known.named_number-p.ensures.value [ 112 ] p (from_salt it) (lacks_it 61 [ 112 ] refl) fit.2 is_r.1 in
+    let parts =
+      known.cut-salt.ensures.value (to_base64 it.salt) (to_base64 it.hash) (base64_lacks it.salt reads.2)
+        is_p.1 in
+    let is_salt = known.from_base64.ensures.value it.salt reads.2 parts.0 in
+    let is_hash = known.from_base64-2.ensures.value it.hash reads.3 parts.1 in
+    rw (is_log_n.0, is_r.0, is_p.0, sym numbers.3, is_salt, is_hash) refl
+
+pub hash_with-returns {𝓁} : hash_with-returns-goal {𝓁}
+hash_with-returns known =
+    let it : stored-Stored =
+      record { algorithm = known.algorithm-algorithm.result; salt = known.to_vec.result; hash = known.computed-key.result } in
+    let same = known.algorithm-algorithm.ensures.same in
+    let is_salt : known.to_vec.result ≡ known.args.salt.now = grind with_elements in
+    let salt_length : length known.args.salt.now ≡ 16 = known.ranges.salt-length in
+    let well : is_well_formed it ≡ true =
+      grind only (known.algorithm-algorithm.ensures.valid, is_salt, salt_length, known.computed-key.ensures.length) in
+    (it, (known.written.ensures.value, well, known.to_vec.range-facts.1, known.computed-key.range-facts.1), same, is_salt, salt_length,
+      known.computed-key.ensures.value ∙ rw same refl)
