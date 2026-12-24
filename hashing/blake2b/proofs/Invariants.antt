@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.blake2b.crate.given use blake2b-given, bytes_of-given, compress-given, words_of-given
+from Rattle.blake2b.specs use after_blocks, rounds, work_vector
+use Rattle.blake2b.specs as specs
+from native.List use length
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub blake2b {𝓁} : blake2b-given {𝓁, _}
+blake2b = record {
+  loop-message = λ now.
+      (now.done % 128 ≡ 0)
+      × (now.done ≤ 128 * ((length now.message.now - 1) / 128))
+      × (now.state ≡ after_blocks now.message.now now.count (now.done / 128));
+  loop-message-measure = λ now. length now.message - now.done;
+}
+
+abbrev pub compress {𝓁} : compress-given {𝓁, _}
+compress = record {
+  loop-i = λ now.
+      now.v ≡ rounds now.words (work_vector now.state.now now.count now.is_last) now.i;
+}
+
+abbrev pub words_of {𝓁} : words_of-given {𝓁, _}
+words_of = record {
+  loop-rest = λ now.
+      (now.words ++ specs.words_of now.rest.now ≡ specs.words_of now.args.bytes.now)
+      × (8 * length now.words + length now.rest.now ≡ length now.args.bytes.now);
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub bytes_of {𝓁} : bytes_of-given {𝓁, _}
+bytes_of = record {
+  loop-word = λ now. now.bytes ++ specs.bytes_of now.word-iterator ≡ specs.bytes_of now.words.now;
+}

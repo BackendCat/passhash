@@ -1,0 +1,137 @@
+-- The recursive definitions one step at a time.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.blake2b.specs use
+    after_blocks, at, bytes_of, compress, first_state, first_words, initial, orders, round, rounds,
+    work_vector, words_of
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from native.Bool use ltb
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from native.List use drop, drop_of_length-le, get_elem?, get_or, length, length-append, lengths, take
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub bytes_of-nil : bytes_of [] ≡ []
+unfolding bytes_of
+bytes_of-nil = refl
+
+pub bytes_of-cons :
+    (word : ℕ) (rest : List ℕ) → bytes_of (word ∷ rest) ≡ little_endian 8 word ++ bytes_of rest
+unfolding bytes_of
+bytes_of-cons word rest = refl
+
+pub words_of-done : (bytes : List ℕ) → length bytes < 8 → words_of bytes ≡ []
+unfolding first_words
+words_of-done bytes short =
+    let none_left : length bytes / 8 ≡ 0 = omega in ap (first_words bytes) none_left
+
+pub words_of-next : (bytes : List ℕ)
+    → 8 ≤ length bytes
+    → words_of bytes ≡ of_little_endian (take 8 bytes) ∷ words_of (drop 8 bytes)
+unfolding first_words
+words_of-next bytes full =
+    let more : length bytes / 8 ≡ suc (length (drop 8 bytes) / 8) = grind lengths in
+    ap (first_words bytes) more
+
+pub rounds-zero : (words v : List ℕ) → rounds words v 0 ≡ v
+unfolding rounds
+rounds-zero words v = refl
+
+pub rounds-next : (words v : List ℕ) (i : ℕ)
+    → rounds words v (i + 1) ≡ round words (get_or orders (i % 10) []) (rounds words v i)
+unfolding rounds
+rounds-next words v i = let next : i + 1 ≡ suc i = omega in ap (rounds words v) next
+
+pub after_blocks-zero : (message : List ℕ) (count : ℕ) → after_blocks message count 0 ≡ first_state count
+unfolding after_blocks
+after_blocks-zero message count = refl
+
+pub after_blocks-next : (message : List ℕ) (count i : ℕ)
+    → after_blocks message count (i + 1)
+      ≡ compress (after_blocks message count i) (take 128 (drop (128 * i) message)) (128 * (i + 1)) false
+unfolding after_blocks
+after_blocks-next message count i =
+    let next : i + 1 ≡ suc i = omega in
+    ap (after_blocks message count) next
+    ∙ ap (λ n. compress (after_blocks message count i) (take 128 (drop (128 * i) message)) (128 * n) false)
+        (sym next)
+
+all_below : (limit : ℕ) (list : List ℕ) → Bool
+all_below limit [] = true
+all_below limit (x ∷ rest) = ltb x limit && all_below limit rest
+
+below : (limit : ℕ) (list : List ℕ) → all_below limit list ≡ true
+    → (i : ℕ) (x : ℕ) → get_elem? list i ≡ some x → x < limit
+unfolding all_below
+below limit [] small i x is = absurd (grind only is)
+below limit (first ∷ rest) small zero x is = grind only (small, is)
+below limit (first ∷ rest) small (suc i) x is = below limit rest (grind only small) i x is
+
+rows_below : (limit : ℕ) (rows : List (List ℕ)) → Bool
+rows_below limit [] = true
+rows_below limit (row ∷ rows) = all_below limit row && rows_below limit rows
+
+below_in_rows : (limit : ℕ) (rows : List (List ℕ)) → rows_below limit rows ≡ true
+    → (k : ℕ) (row : List ℕ) → get_elem? rows k ≡ some row
+    → (i : ℕ) (x : ℕ) → get_elem? row i ≡ some x → x < limit
+unfolding rows_below
+below_in_rows limit [] small k row is = absurd (grind only is)
+below_in_rows limit (first ∷ rows) small zero row is =
+    let same : first ≡ row = cc in
+    below limit row (ap (all_below limit) (sym same) ∙ grind only small)
+below_in_rows limit (first ∷ rows) small (suc k) row is = below_in_rows limit rows (grind only small) k row is
+
+pub orders_below : (k : ℕ) (row : List ℕ) → get_elem? orders k ≡ some row
+    → (i : ℕ) (x : ℕ) → get_elem? row i ≡ some x → x < 16
+unfolding all_below orders rows_below
+orders_below = below_in_rows 16 orders refl
+
+-- The work vector with its words written out, for a count of one word.
+pub work_vector-is : (state : List ℕ) (count s0 s1 s2 s3 s4 s5 s6 s7 : ℕ) (is_last : Bool)
+    → state ≡ [ s0, s1, s2, s3, s4, s5, s6, s7 ]
+    → count < 2 ^ 64
+    → work_vector state count is_last
+      ≡ [ s0, s1, s2, s3, s4, s5, s6, s7, 0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+          bit_xor 0x510e527fade682d1 count, 0x9b05688c2b3e6c1f,
+          cond is_last (bit_xor 0x1f83d9abfb41bd6b (2 ^ 64 - 1)) 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179 ]
+unfolding initial work_vector
+work_vector-is state count s0 s1 s2 s3 s4 s5 s6 s7 true is fits =
+    let low : count % 2 ^ 64 ≡ count = omega only fits in
+    let high : count / 2 ^ 64 ≡ 0 = omega only fits in
+    rw (is, low, high) refl
+work_vector-is state count s0 s1 s2 s3 s4 s5 s6 s7 false is fits =
+    let low : count % 2 ^ 64 ≡ count = omega only fits in
+    let high : count / 2 ^ 64 ≡ 0 = omega only fits in
+    rw (is, low, high) refl
+
+-- ---- Lists
+
+pub eight : (list : List ℕ) (x0 x1 x2 x3 x4 x5 x6 x7 : ℕ)
+    → length list ≡ 8
+    → get_elem? list 0 ≡ some x0
+    → get_elem? list 1 ≡ some x1
+    → get_elem? list 2 ≡ some x2
+    → get_elem? list 3 ≡ some x3
+    → get_elem? list 4 ≡ some x4
+    → get_elem? list 5 ≡ some x5
+    → get_elem? list 6 ≡ some x6
+    → get_elem? list 7 ≡ some x7
+    → list ≡ [ x0, x1, x2, x3, x4, x5, x6, x7 ]
+eight list x0 x1 x2 x3 x4 x5 x6 x7 size e0 e1 e2 e3 e4 e5 e6 e7 =
+    drop_next list 0 e0
+    ∙ ap (λ rest. x0 ∷ rest) (drop_next list 1 e1)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ rest) (drop_next list 2 e2)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ x2 ∷ rest) (drop_next list 3 e3)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ x2 ∷ x3 ∷ rest) (drop_next list 4 e4)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ x2 ∷ x3 ∷ x4 ∷ rest) (drop_next list 5 e5)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ x2 ∷ x3 ∷ x4 ∷ x5 ∷ rest) (drop_next list 6 e6)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ x2 ∷ x3 ∷ x4 ∷ x5 ∷ x6 ∷ rest) (drop_next list 7 e7)
+    ∙ ap (λ rest. x0 ∷ x1 ∷ x2 ∷ x3 ∷ x4 ∷ x5 ∷ x6 ∷ x7 ∷ rest) (drop_of_length-le list {i = 8} (omega only size))
+
+pub bytes_of-length : (words : List ℕ) → length (bytes_of words) ≡ 8 * length words
+unfolding bytes_of
+bytes_of-length [] = refl
+bytes_of-length (word ∷ rest) =
+    length-append (little_endian 8 word) (bytes_of rest) ∙ omega (bytes_of-length rest)

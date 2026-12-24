@@ -1,0 +1,127 @@
+-- BLAKE2b without a key, as RFC 7693 states it (November 2015). A reader has to trust this file.
+--
+-- Messages and hashes are lists of bytes, and a word is a number below 2^64. The names are those of the RFC where it has
+-- one: G, F (here `compress`), IV (`initial`), SIGMA (`orders`), t (`count`) and f (`is_last`).
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from native.List use drop, get_or, length, replicate, set, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- Theorems about the definitions below. AnTT checks them, so a reader can skip their proofs.
+pub mod Lemmas
+-- What each function may do besides computing: also to be read and trusted.
+pub mod Allows
+
+abbrev pub at : List ℕ → ℕ → ℕ
+at words i = get_or words i 0
+
+-- ---- Section 2.4: words and bytes, little-endian
+
+unfoldable pub bytes_of : List ℕ → List ℕ
+bytes_of [] = []
+bytes_of (word ∷ rest) = little_endian 8 word ++ bytes_of rest
+
+unfoldable pub first_words : (bytes : List ℕ) (count : ℕ) → List ℕ
+first_words bytes zero = []
+first_words bytes (suc more) = of_little_endian (take 8 bytes) ∷ first_words (drop 8 bytes) more
+
+abbrev pub words_of : (bytes : List ℕ) → List ℕ
+words_of bytes = first_words bytes (length bytes / 8)
+
+-- ---- Section 2.6: the initialization vector
+
+unfoldable pub initial : List ℕ
+initial = [
+  0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+  0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
+]
+
+-- ---- Section 2.7: the order of the message words in each round
+
+unfoldable pub orders : List (List ℕ)
+orders = [
+  [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 ],
+  [ 14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3 ],
+  [ 11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4 ],
+  [ 7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8 ],
+  [ 9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13 ],
+  [ 2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9 ],
+  [ 12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11 ],
+  [ 13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10 ],
+  [ 6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5 ],
+  [ 10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0 ]
+]
+
+-- ---- Section 3.1: the mixing function G
+
+abbrev pub rotr : (n x : ℕ) → ℕ
+rotr n x = (x * 2 ^ (64 - n) + x / 2 ^ n) % 2 ^ 64
+
+-- `v[to] := (v[to] + v[other] + more) mod 2^64`
+abbrev pub add : (to other more : ℕ) (v : List ℕ) → List ℕ
+add to other more v = set v to ((at v to + at v other + more) % 2 ^ 64)
+
+-- `v[to] := (v[to] ^ v[other]) >>> n`
+abbrev pub turn : (to other n : ℕ) (v : List ℕ) → List ℕ
+turn to other n v = set v to (rotr n (bit_xor (at v to) (at v other)))
+
+abbrev pub g : (a b c d x y : ℕ) (v : List ℕ) → List ℕ
+g a b c d x y v =
+    let v = turn b c 24 (add c d 0 (turn d a 32 (add a b x v))) in
+    turn b c 63 (add c d 0 (turn d a 16 (add a b y v)))
+
+-- ---- Section 3.2: the compression function F
+
+-- The columns of the work vector, and then its diagonals.
+unfoldable pub round : (words order v : List ℕ) → List ℕ
+round words order v =
+    let s = λ (i : ℕ). at words (at order i) in
+    let v = g 0 4 8 12 (s 0) (s 1) v in
+    let v = g 1 5 9 13 (s 2) (s 3) v in
+    let v = g 2 6 10 14 (s 4) (s 5) v in
+    let v = g 3 7 11 15 (s 6) (s 7) v in
+    let v = g 0 5 10 15 (s 8) (s 9) v in
+    let v = g 1 6 11 12 (s 10) (s 11) v in
+    let v = g 2 7 8 13 (s 12) (s 13) v in
+    g 3 4 9 14 (s 14) (s 15) v
+
+unfoldable pub rounds : (words v : List ℕ) (count : ℕ) → List ℕ
+rounds words v zero = v
+rounds words v (suc i) = round words (get_or orders (i % 10) []) (rounds words v i)
+
+-- The work vector at the start. The count has two words.
+unfoldable pub work_vector : (state : List ℕ) (count : ℕ) (is_last : Bool) → List ℕ
+work_vector state count is_last =
+    let v = state ++ initial in
+    let v = set v 12 (bit_xor (at v 12) (count % 2 ^ 64)) in
+    let v = set v 13 (bit_xor (at v 13) (count / 2 ^ 64)) in
+    cond is_last (set v 14 (bit_xor (at v 14) (2 ^ 64 - 1))) v
+
+unfoldable pub compress : (state block : List ℕ) (count : ℕ) (is_last : Bool) → List ℕ
+compress state block count is_last =
+    let v = rounds (words_of block) (work_vector state count is_last) 12 in
+    let next = λ (i : ℕ). bit_xor (bit_xor (at state i) (at v i)) (at v (i + 8)) in
+    [ next 0, next 1, next 2, next 3, next 4, next 5, next 6, next 7 ]
+
+-- ---- Section 3.3: padding and the hash
+
+-- The parameter block: no key, and a hash of `count` bytes.
+unfoldable pub first_state : (count : ℕ) → List ℕ
+first_state count = set initial 0 (bit_xor (at initial 0) (bit_xor 0x01010000 count))
+
+-- The state after the first `i` blocks, none of which is the last one.
+unfoldable pub after_blocks : (message : List ℕ) (count i : ℕ) → List ℕ
+after_blocks message count zero = first_state count
+after_blocks message count (suc i) =
+    compress (after_blocks message count i) (take 128 (drop (128 * i) message)) (128 * suc i) false
+
+-- The last block has 1 to 128 bytes of the message, or none if the message is empty. Zeros fill it up.
+unfoldable pub blake2b : (message : List ℕ) (count : ℕ) → List ℕ
+blake2b message count =
+    let before = (length message - 1) / 128 in
+    let last = drop (128 * before) message in
+    take count
+      (bytes_of
+        (compress (after_blocks message count before) (last ++ replicate (128 - length last) 0) (length message) true))

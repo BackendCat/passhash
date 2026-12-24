@@ -1,0 +1,169 @@
+//! BLAKE2b without a key, RFC 7693.
+//!
+//! Ported from the `blake2` crate of RustCrypto, version 0.11.0, commit 7e226b747492b69c28aeab39036ac2e0478aebe3,
+//! files `src/macros.rs` and `src/consts.rs`, licensed MIT or Apache-2.0.
+//!
+//! What differs, and why:
+//! - The message is one slice. There is no buffer for partial blocks, so no state to keep valid between calls.
+//! - The rows of the work vector are not shuffled for vector instructions. `mix` takes the places of its words instead, as
+//!   in the RFC.
+//! - There is no key, salt or personal string, since Argon2 uses none.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_elem? };
+
+const BLOCK_BYTES: usize = 128;
+
+const INITIAL: [u64; 8] = [
+    0x6a09e667f3bcc908,
+    0xbb67ae8584caa73b,
+    0x3c6ef372fe94f82b,
+    0xa54ff53a5f1d36f1,
+    0x510e527fade682d1,
+    0x9b05688c2b3e6c1f,
+    0x1f83d9abfb41bd6b,
+    0x5be0cd19137e2179,
+];
+
+const ORDERS: [[usize; 16]; 10] = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
+    [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
+    [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
+    [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13],
+    [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
+    [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11],
+    [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
+    [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
+    [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
+];
+
+/// The hash of `count` bytes. A shorter hash is not the beginning of a longer one.
+pub fn blake2b(message: &[u8], count: usize) -> Vec<u8>
+    requires { (1 ≤ count) × (count ≤ 64) }
+    ensures length { length result ≡ count }
+    ensures value { result ≡ specs.blake2b message.now count }
+{
+    let mut state = INITIAL;
+    state[0] ^= 0x0101_0000 ^ count as u64;
+
+    let mut done = 0;
+    while message.len() - done > BLOCK_BYTES {
+        state = compress(&state, &message[done..done + BLOCK_BYTES], done + BLOCK_BYTES, false);
+        done += BLOCK_BYTES;
+    }
+
+    let rest = &message[done..];
+    let mut last = [0; BLOCK_BYTES];
+    last[..rest.len()].copy_from_slice(rest);
+    state = compress(&state, &last, message.len(), true);
+
+    let mut hash = bytes_of(&state);
+    hash.truncate(count);
+    hash
+}
+
+/// The state after one more block. `count` is the number of message bytes up to its end.
+fn compress(state: &[u64; 8], block: &[u8], count: usize, is_last: bool) -> [u64; 8]
+    requires { length block.now ≡ 128 }
+    ensures { result ≡ specs.compress state.now block.now count is_last }
+{
+    let words = words_of(block);
+    // The high word of the count, which would go into v[13], is 0: a slice is shorter than 2^64 bytes.
+    let mut v = [
+        state[0],
+        state[1],
+        state[2],
+        state[3],
+        state[4],
+        state[5],
+        state[6],
+        state[7],
+        INITIAL[0],
+        INITIAL[1],
+        INITIAL[2],
+        INITIAL[3],
+        INITIAL[4] ^ count as u64,
+        INITIAL[5],
+        if is_last { INITIAL[6] ^ u64::MAX } else { INITIAL[6] },
+        INITIAL[7],
+    ];
+
+    for i in 0..12 {
+        v = round(&v, &words, &ORDERS[i % 10]);
+    }
+
+    [
+        state[0] ^ v[0] ^ v[8],
+        state[1] ^ v[1] ^ v[9],
+        state[2] ^ v[2] ^ v[10],
+        state[3] ^ v[3] ^ v[11],
+        state[4] ^ v[4] ^ v[12],
+        state[5] ^ v[5] ^ v[13],
+        state[6] ^ v[6] ^ v[14],
+        state[7] ^ v[7] ^ v[15],
+    ]
+}
+
+fn round(v: &[u64; 16], words: &[u64], order: &[usize; 16]) -> [u64; 16]
+    requires words { length words.now ≡ 16 }
+    requires order { (i : ℕ) → (place : ℕ) → get_elem? order.now i ≡ Some place → place < 16 }
+    ensures { result ≡ specs.round words.now order.now v.now }
+{
+    let mut mixed = *v;
+
+    mix(0, 4, 8, 12, words[order[0]], words[order[1]], &mut mixed);
+    mix(1, 5, 9, 13, words[order[2]], words[order[3]], &mut mixed);
+    mix(2, 6, 10, 14, words[order[4]], words[order[5]], &mut mixed);
+    mix(3, 7, 11, 15, words[order[6]], words[order[7]], &mut mixed);
+
+    mix(0, 5, 10, 15, words[order[8]], words[order[9]], &mut mixed);
+    mix(1, 6, 11, 12, words[order[10]], words[order[11]], &mut mixed);
+    mix(2, 7, 8, 13, words[order[12]], words[order[13]], &mut mixed);
+    mix(3, 4, 9, 14, words[order[14]], words[order[15]], &mut mixed);
+
+    mixed
+}
+
+/// The RFC's function G.
+#[inline(always)]
+fn mix(a: usize, b: usize, c: usize, d: usize, x: u64, y: u64, v: &mut [u64; 16])
+    requires { (a < 16) × (b < 16) × (c < 16) × (d < 16) }
+    ensures { v.new ≡ specs.g a b c d x y v.old }
+{
+    v[a] = v[a].wrapping_add(v[b]).wrapping_add(x);
+    v[d] = (v[d] ^ v[a]).rotate_right(32);
+    v[c] = v[c].wrapping_add(v[d]);
+    v[b] = (v[b] ^ v[c]).rotate_right(24);
+    v[a] = v[a].wrapping_add(v[b]).wrapping_add(y);
+    v[d] = (v[d] ^ v[a]).rotate_right(16);
+    v[c] = v[c].wrapping_add(v[d]);
+    v[b] = (v[b] ^ v[c]).rotate_right(63);
+}
+
+/// Each eight bytes as a little-endian word.
+pub fn words_of(bytes: &[u8]) -> Vec<u64>
+    requires { length bytes.now % 8 ≡ 0 }
+    ensures length { 8 * length result ≡ length bytes.now }
+    ensures value { result ≡ specs.words_of bytes.now }
+{
+    let mut words = Vec::with_capacity(bytes.len() / 8);
+    let mut rest = bytes;
+    while let Some((word, after)) = rest.split_first_chunk::<8>() {
+        words.push(u64::from_le_bytes(*word));
+        rest = after;
+    }
+    words
+}
+
+pub fn bytes_of(words: &[u64]) -> Vec<u8>
+    ensures { result ≡ specs.bytes_of words.now }
+{
+    let mut bytes = Vec::new();
+    for word in words {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    bytes
+}

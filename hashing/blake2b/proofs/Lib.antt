@@ -1,0 +1,182 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.blake2b.crate.needs use
+    blake2b-loop-message-init-goal, blake2b-loop-message-preserved-goal, blake2b-returns-goal,
+    blake2b-returns-clause-length-goal, compress-loop-i-init-goal, compress-loop-i-preserved-goal, compress-returns-goal, round-returns-goal
+from Rattle.blake2b.specs use after_blocks, at, blake2b, bytes_of, compress, first_state, initial, orders, round, rounds, work_vector, words_of
+from Rattle.blake2b.specs.Lemmas.Steps use
+    after_blocks-next, after_blocks-zero, bytes_of-cons, bytes_of-length, bytes_of-nil, eight, orders_below, rounds-next, rounds-zero, words_of-done, words_of-next, work_vector-is
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from RattleLanguage.Target use address_space
+from native.List use drop, drop-replicate, drop-take, get_elem?, get_elem?-eq-get_or, get_or, length, lengths, replicate, set, take
+from std.Bool use cond
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, after_blocks-zero, bytes_of-cons, bytes_of-nil, eight, orders_below,
+    rounds-next, rounds-zero, words_of-done, words_of-next)
+
+at_is : (list : List ℕ) (i : ℕ) {x : ℕ} → get_elem? list i ≡ some x → x ≡ at list i
+at_is list i is = grind (with_elements, at_bound list i is, get_elem?-eq-get_or list 0)
+
+word_is : (words order : List ℕ) (i : ℕ) {place word : ℕ}
+    → get_elem? order i ≡ some place
+    → get_elem? words place ≡ some word
+    → word ≡ at words (at order i)
+word_is words order i {place} is_place is_word =
+    at_is words place is_word ∙ ap (at words) (at_is order i is_place)
+
+pub round-returns {𝓁} : round-returns-goal {𝓁}
+unfolding round
+round-returns known =
+    let words = known.args.words.now in
+    let order = known.args.order.now in
+    let w0 : known.element-words.value ≡ at words (at order 0) =
+      word_is words order 0 known.element-order.is known.element-words.is in
+    let w1 : known.element-words-2.value ≡ at words (at order 1) =
+      word_is words order 1 known.element-order-2.is known.element-words-2.is in
+    let w2 : known.element-words-3.value ≡ at words (at order 2) =
+      word_is words order 2 known.element-order-3.is known.element-words-3.is in
+    let w3 : known.element-words-4.value ≡ at words (at order 3) =
+      word_is words order 3 known.element-order-4.is known.element-words-4.is in
+    let w4 : known.element-words-5.value ≡ at words (at order 4) =
+      word_is words order 4 known.element-order-5.is known.element-words-5.is in
+    let w5 : known.element-words-6.value ≡ at words (at order 5) =
+      word_is words order 5 known.element-order-6.is known.element-words-6.is in
+    let w6 : known.element-words-7.value ≡ at words (at order 6) =
+      word_is words order 6 known.element-order-7.is known.element-words-7.is in
+    let w7 : known.element-words-8.value ≡ at words (at order 7) =
+      word_is words order 7 known.element-order-8.is known.element-words-8.is in
+    let w8 : known.element-words-9.value ≡ at words (at order 8) =
+      word_is words order 8 known.element-order-9.is known.element-words-9.is in
+    let w9 : known.element-words-10.value ≡ at words (at order 9) =
+      word_is words order 9 known.element-order-10.is known.element-words-10.is in
+    let w10 : known.element-words-11.value ≡ at words (at order 10) =
+      word_is words order 10 known.element-order-11.is known.element-words-11.is in
+    let w11 : known.element-words-12.value ≡ at words (at order 11) =
+      word_is words order 11 known.element-order-12.is known.element-words-12.is in
+    let w12 : known.element-words-13.value ≡ at words (at order 12) =
+      word_is words order 12 known.element-order-13.is known.element-words-13.is in
+    let w13 : known.element-words-14.value ≡ at words (at order 13) =
+      word_is words order 13 known.element-order-14.is known.element-words-14.is in
+    let w14 : known.element-words-15.value ≡ at words (at order 14) =
+      word_is words order 14 known.element-order-15.is known.element-words-15.is in
+    let w15 : known.element-words-16.value ≡ at words (at order 15) =
+      word_is words order 15 known.element-order-16.is known.element-words-16.is in
+    known.mix-8.ensures.value
+    ∙ rw (known.mix-7.ensures.value, known.mix-6.ensures.value, known.mix-5.ensures.value, known.mix-4.ensures.value, known.mix-3.ensures.value, known.mix-2.ensures.value, known.mix.ensures.value,
+        w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15) refl
+
+inside : (value constant : ℕ) → some constant ≡ some value → value ≡ constant
+inside value constant is = cc
+
+pub compress-loop-i-init {𝓁} : compress-loop-i-init-goal {𝓁}
+compress-loop-i-init known =
+    let count = known.args.count in
+    let is_last = known.args.is_last in
+    let start = work_vector-is known.args.state.now count
+        known.element-state.value known.element-state-2.value known.element-state-3.value known.element-state-4.value
+        known.element-state-5.value known.element-state-6.value known.element-state-7.value known.element-state-8.value
+        is_last
+        (eight known.args.state.now
+          known.element-state.value known.element-state-2.value known.element-state-3.value known.element-state-4.value
+        known.element-state-5.value known.element-state-6.value known.element-state-7.value known.element-state-8.value
+          known.ranges.state-length
+          known.element-state.is known.element-state-2.is known.element-state-3.is known.element-state-4.is
+        known.element-state-5.is known.element-state-6.is known.element-state-7.is known.element-state-8.is)
+        (omega only (known.ranges.count, known.wide_words.address_space)) in
+    let v14 : known.if-is_last.value
+          ≡ cond is_last (bit_xor 0x1f83d9abfb41bd6b (2 ^ 64 - 1)) 0x1f83d9abfb41bd6b =
+      elim known.if-is_last.branch [
+        | inl way ↦ grind only (way.value-is, way.if-is_last.is, way.element-value-7.is)
+        | inr way ↦ grind only (way.value-is, way.if-is_last.is, way.element-value-7.is)
+      ] in
+    rw (v14, inside _ _ known.element-value.is, inside _ _ known.element-value-2.is, inside _ _ known.element-value-3.is,
+        inside _ _ known.element-value-4.is, inside _ _ known.element-value-5.is,
+        inside _ _ known.element-value-6.is, inside _ _ known.element-value-7.is)
+      (sym start)
+    ∙ sym (rounds-zero known.words_of-words.result (work_vector known.args.state.now count is_last))
+
+row_is : (rows : List (List ℕ)) (i : ℕ) (row : List ℕ) → get_elem? rows i ≡ some row → row ≡ get_or rows i []
+row_is rows i row is = grind (with_elements, at_bound rows i is, get_elem?-eq-get_or rows [])
+
+pub compress-loop-i-preserved {𝓁} : compress-loop-i-preserved-goal {𝓁}
+unfolding orders
+compress-loop-i-preserved known =
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ known.loop-i.i + 1 = grind in
+    let words : known.deref.result.now ≡ known.words_of-words.result = grind only known.deref.ensures.value in
+    let order = known.element-value-8.value in
+    let row : order ≡ get_or orders (known.loop-i.i % 10) [] = row_is orders (known.loop-i.i % 10) order known.element-value-8.is in
+    known.round-v.ensures.value
+    ∙ rw (words, row, known.loop-i.invariant) refl
+    ∙ sym (rounds-next known.words_of-words.result (work_vector known.args.state.now known.args.count known.args.is_last) known.loop-i.i)
+    ∙ ap (rounds known.words_of-words.result (work_vector known.args.state.now known.args.count known.args.is_last)) (sym next)
+
+pub compress-returns {𝓁} : compress-returns-goal {𝓁}
+unfolding compress
+compress-returns known =
+    let state = known.args.state.now in
+    let v = known.loop-i.v in
+    let done : known.loop-i.i ≡ 12 = omega only (known.loop-i.is-between, known.loop-i-test.is) in
+    let mixed : v ≡ rounds (words_of known.args.block.now)
+          (work_vector state known.args.count known.args.is_last) 12 =
+      known.loop-i.invariant ∙ rw (done, known.words_of-words.ensures.value) refl in
+    rw (at_is state 0 known.element-state.is, at_is state 1 known.element-state-2.is, at_is state 2 known.element-state-3.is, at_is state 3 known.element-state-4.is, at_is state 4 known.element-state-5.is, at_is state 5 known.element-state-6.is, at_is state 6 known.element-state-7.is, at_is state 7 known.element-state-8.is,
+        at_is v 0 known.element-v.is, at_is v 1 known.element-v-3.is, at_is v 2 known.element-v-5.is, at_is v 3 known.element-v-7.is, at_is v 4 known.element-v-9.is, at_is v 5 known.element-v-11.is, at_is v 6 known.element-v-13.is, at_is v 7 known.element-v-15.is, at_is v 8 known.element-v-2.is, at_is v 9 known.element-v-4.is, at_is v 10 known.element-v-6.is, at_is v 11 known.element-v-8.is, at_is v 12 known.element-v-10.is, at_is v 13 known.element-v-12.is, at_is v 14 known.element-v-14.is, at_is v 15 known.element-v-16.is,
+        mixed) refl
+
+-- ---- The message
+
+pub blake2b-loop-message-init {𝓁} : blake2b-loop-message-init-goal {𝓁}
+unfolding first_state initial
+blake2b-loop-message-init known =
+    (refl, omega,
+      rw (inside _ _ known.element-state.is) refl ∙ sym (after_blocks-zero known.args.message.now known.args.count))
+
+pub blake2b-loop-message-preserved {𝓁} : blake2b-loop-message-preserved-goal {𝓁}
+blake2b-loop-message-preserved known =
+    let message = known.args.message.now in
+    let done = known.loop-message.done in
+    let so_far = known.loop-message.invariant in
+    let more = known.loop-message-test.is in
+    let size = known.len.ensures.value in
+    let place : 128 * (done / 128) ≡ done = omega only so_far.0 in
+    let next : (done + 128) / 128 ≡ done / 128 + 1 = omega in
+    let end : 128 * (done / 128 + 1) ≡ done + 128 = omega only so_far.0 in
+    let width : done + 128 - done ≡ 128 = omega in
+    let block : known.index.result.now ≡ take 128 (drop (128 * (done / 128)) message) =
+      known.index.ensures.value
+      ∙ drop-take done (done + 128) message
+      ∙ rw (width, place) refl in
+    rw known.done.is
+      (omega only so_far.0, omega only (so_far.0, so_far.1, more, size),
+        known.compress-state.ensures.value
+        ∙ rw (block, so_far.2, ← end) refl
+        ∙ sym (after_blocks-next message known.args.count (done / 128))
+        ∙ ap (after_blocks message known.args.count) (sym next))
+
+pub blake2b-returns-clause-length {𝓁} : blake2b-returns-clause-length-goal {𝓁}
+blake2b-returns-clause-length known =
+    grind only (known.truncate.ensures.keeps, known.bytes_of-hash.ensures.value, known.compress-state-2.range-length,
+      bytes_of-length known.compress-state-2.result, known.requires, lengths)
+
+pub blake2b-returns {𝓁} : blake2b-returns-goal {𝓁}
+unfolding blake2b
+blake2b-returns known =
+    let message = known.args.message.now in
+    let done = known.loop-message.done in
+    let so_far = known.loop-message.invariant in
+    let size = known.len.ensures.value in
+    let place : done ≡ 128 * ((length message - 1) / 128) =
+      omega only (so_far.0, so_far.1, known.loop-message-test.is, size) in
+    let blocks : done / 128 ≡ (length message - 1) / 128 = omega only place in
+    let rest : known.index-rest.result.now ≡ drop done message = grind in
+    let last : known.borrow-index.new ≡ drop done message ++ replicate (128 - length (drop done message)) 0 =
+      grind (with_elements, rest, drop-replicate {A = ℕ} (length (drop done message)) 128 0) in
+    known.truncate.ensures.keeps
+    ∙ rw (known.bytes_of-hash.ensures.value, known.compress-state-2.ensures.value, last, so_far.2,
+        known.len-3.ensures.value, blocks, place) refl
