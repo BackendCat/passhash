@@ -1,0 +1,124 @@
+//! Filling the memory, RFC 9106, sections 3.2 and 3.4.
+//!
+//! The memory is one list of blocks, lane after lane. A lane has four segments of `segment` blocks.
+
+use super::compression::{compress, xor};
+use super::{Cost, Kind, number_of};
+
+/// Which block is being computed: `index` counts within the segment.
+#[derive(Clone, Copy)]
+pub(crate) struct Place {
+    pub(crate) pass: usize,
+    pub(crate) slice: usize,
+    pub(crate) lane: usize,
+    pub(crate) index: usize,
+}
+
+pub(crate) fn fill(kind: Kind, cost: Cost, segment: usize, memory: &mut [[u64; 128]])
+    requires cost { specs.IsFor cost segment (length memory.old) }
+    ensures { memory.new ≡ specs.passes kind cost memory.old cost.passes }
+{
+    for pass in 0..cost.passes as usize {
+        for slice in 0..4 {
+            for lane in 0..cost.lanes as usize {
+                fill_segment(kind, cost, segment, pass, slice, lane, memory);
+            }
+        }
+    }
+}
+
+fn fill_segment(
+    kind: Kind,
+    cost: Cost,
+    segment: usize,
+    pass: usize,
+    slice: usize,
+    lane: usize,
+    memory: &mut [[u64; 128]],
+)
+    requires cost { specs.IsFor cost segment (length memory.old) }
+    requires place { (pass < cost.passes) × (slice < 4) × (lane < cost.lanes) }
+    ensures { memory.new ≡ specs.fill_segment kind cost pass slice lane memory.old }
+{
+    // The first two blocks of each lane are there already.
+    let first = if pass == 0 && slice == 0 { 2 } else { 0 };
+    let independent = is_independent(kind, pass, slice);
+    let mut addresses = [0; 128];
+
+    for index in first..segment {
+        let at = Place { pass, slice, lane, index };
+        let previous = previous_block(at, segment);
+
+        if independent && (index == first || index % 128 == 0) {
+            addresses = address_block(kind, cost, segment, at);
+        }
+        let word = if independent { addresses[index % 128] } else { memory[previous][0] };
+
+        let mut block = compress(&memory[previous], &memory[reference_block(at, segment, cost.lanes as usize, word)]);
+        let this = lane * (4 * segment) + slice * segment + index;
+        if pass > 0 {
+            block = xor(&block, &memory[this]);
+        }
+        memory[this] = block;
+    }
+}
+
+/// Whether the blocks to read are chosen without looking at the memory.
+fn is_independent(kind: Kind, pass: usize, slice: usize) -> bool
+    ensures { result ≡ specs.is_independent kind pass slice }
+{
+    match kind {
+        Kind::D => false,
+        Kind::I => true,
+        Kind::Id => pass == 0 && slice < 2,
+    }
+}
+
+/// The block before this one in its lane, or the lane's last one.
+fn previous_block(at: Place, segment: usize) -> usize
+    ensures { result ≡ specs.previous_block at segment }
+{
+    let (lane_length, column) = (4 * segment, at.slice * segment + at.index);
+    at.lane * lane_length + if column == 0 { lane_length - 1 } else { column - 1 }
+}
+
+/// The 128 words that choose the blocks for the indices around this one, 128 at a time.
+fn address_block(kind: Kind, cost: Cost, segment: usize, at: Place) -> [u64; 128]
+    ensures { result ≡ specs.address_block kind cost at }
+{
+    let mut input = [0; 128];
+    input[0] = at.pass as u64;
+    input[1] = at.lane as u64;
+    input[2] = at.slice as u64;
+    input[3] = cost.lanes as u64 * (4 * segment as u64);
+    input[4] = cost.passes as u64;
+    input[5] = number_of(kind) as u64;
+    input[6] = (at.index / 128 + 1) as u64;
+
+    compress(&[0; 128], &compress(&[0; 128], &input))
+}
+
+/// The block to read, out of the ones that are computed and not about to be overwritten.
+fn reference_block(at: Place, segment: usize, lanes: usize, word: u64) -> usize
+    ensures { result ≡ specs.reference_block at segment lanes word }
+{
+    let is_first_slice = at.pass == 0 && at.slice == 0;
+    let lane = if is_first_slice { at.lane } else { (word >> 32) as usize % lanes };
+
+    // The window: the last three segments that are complete, and in the same lane also those of this segment.
+    let complete = if at.pass == 0 { at.slice } else { 3 } * segment;
+    let count = if lane == at.lane {
+        complete + at.index - 1
+    } else if at.index == 0 {
+        complete - 1
+    } else {
+        complete
+    };
+    let start = if at.pass == 0 { 0 } else { (at.slice + 1) * segment };
+
+    // Later blocks of the window are likelier.
+    let j1 = word & 0xffff_ffff;
+    let back = (count as u64 * (j1 * j1 >> 32)) >> 32;
+    let position = count - 1 - back as usize;
+    lane * (4 * segment) + (start + position) % (4 * segment)
+}

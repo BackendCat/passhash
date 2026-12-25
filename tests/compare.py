@@ -1,7 +1,8 @@
 """Compares every call with its standard's own vectors, and on random input with other implementations.
 
 Usage: tests/compare.py DRIVER [SEED]. It prints one line for each call and exits with 1 at the first difference.
-The others are Python's hashlib, base64 and re.
+The others are Python's hashlib, base64 and re, the reference Argon2 by way of argon2-cffi, and OpenSSL's Argon2, which
+takes a secret and associated data too.
 """
 
 import base64
@@ -12,6 +13,8 @@ import random
 import re
 import subprocess
 import sys
+
+from argon2 import Type, low_level
 
 DRIVER = sys.argv[1]
 SEED = int(sys.argv[2]) if len(sys.argv) > 2 else random.randrange(2**32)
@@ -90,6 +93,40 @@ def scrypt_cases():
         log_n, r, p, count = draw.randrange(1, 10), draw.randrange(1, 10), draw.randrange(1, 5), draw.randrange(1, 200)
         key = scrypt_hash(password, salt, log_n, r, p, count)
         yield f"scrypt {shown(password)} {shown(salt)} {2**log_n} {r} {p} {count}", key.hex()
+
+
+KINDS = {"d": Type.D, "i": Type.I, "id": Type.ID}
+
+
+def argon2_hash(kind, password, salt, memory, passes, lanes, count):
+    return low_level.hash_secret_raw(password, salt, passes, memory, lanes, count, KINDS[kind])
+
+
+def argon2_cases():
+    for _ in range(900):
+        kind = draw.choice(list(KINDS))
+        password, salt = draw.randbytes(draw.randrange(200)), draw.randbytes(draw.randrange(8, 60))
+        lanes, passes, count = draw.randrange(1, 6), draw.randrange(1, 5), draw.choice([4, 31, 32, 64, 65, 96, 97, 200])
+        # Up to 2 MiB: more than 128 blocks in a segment, so that addresses are computed again within one.
+        memory = 8 * lanes + draw.choice([0, 1, 7, 100, 2000]) * draw.randrange(1, lanes + 1) // lanes
+        tag = argon2_hash(kind, password, salt, memory, passes, lanes, count)
+        yield f"argon2 {kind} {shown(password)} {salt.hex()} - - {memory} {passes} {lanes} {count}", tag.hex()
+
+
+def argon2_with_secret_cases():
+    for _ in range(60):
+        kind = draw.choice(list(KINDS))
+        password, salt = draw.randbytes(draw.randrange(1, 100)), draw.randbytes(draw.randrange(8, 60))
+        secret, associated = draw.randbytes(draw.randrange(1, 60)), draw.randbytes(draw.randrange(1, 200))
+        lanes, passes, count = draw.randrange(1, 5), draw.randrange(1, 4), draw.randrange(4, 100)
+        memory = draw.randrange(8 * lanes, 200)
+        options = {"hexpass": password.hex(), "hexsalt": salt.hex(), "hexsecret": secret.hex(), "hexad": associated.hex(),
+                   "lanes": lanes, "threads": 1, "iter": passes, "memcost": memory}
+        words = [word for name, value in options.items() for word in ("-kdfopt", f"{name}:{value}")]
+        run = subprocess.run(["openssl", "kdf", "-keylen", str(count), "-binary", *words, f"ARGON2{kind.upper()}"],
+                             capture_output=True, check=True)
+        given = " ".join(field.hex() for field in (password, salt, secret, associated))
+        yield f"argon2 {kind} {given} {memory} {passes} {lanes} {count}", run.stdout.hex()
 
 
 # ---- Stored texts
@@ -250,6 +287,8 @@ check("blake2b", blake2b_cases())
 check("hmac", hmac_cases())
 check("pbkdf2", pbkdf2_cases())
 check("scrypt", scrypt_cases())
+check("argon2", argon2_cases())
+check("argon2 with a secret", argon2_with_secret_cases())
 check("verify", verify_cases())
 check("hash_with", hash_with_cases())
 check("is_weaker", weaker_cases())

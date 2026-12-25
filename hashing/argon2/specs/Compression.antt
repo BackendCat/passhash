@@ -1,0 +1,71 @@
+-- The compression function G: RFC 9106, sections 3.5 and 3.6. A block is a list of 128 words below 2^64.
+
+from Prim.Native.Nat use bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.List use get_or, set
+from std.List use List, zip_with
+
+abbrev pub at : List ℕ → ℕ → ℕ
+at words i = get_or words i 0
+
+abbrev pub xor : (left right : List ℕ) → List ℕ
+xor = zip_with bit_xor
+
+-- ---- Section 3.6: the permutation P
+
+abbrev pub rotr : (n x : ℕ) → ℕ
+rotr n x = (x * 2 ^ (64 - n) + x / 2 ^ n) % 2 ^ 64
+
+-- `a + b + 2 * trunc(a) * trunc(b)`, where `trunc` is the low half.
+abbrev pub sum : (a b : ℕ) → ℕ
+sum a b = (a + b + 2 * (a % 2 ^ 32) * (b % 2 ^ 32)) % 2 ^ 64
+
+-- GB
+abbrev pub gb : (a b c d : ℕ) → ℕ × ℕ × ℕ × ℕ
+gb a b c d =
+    let a = sum a b in
+    let d = rotr 32 (bit_xor d a) in
+    let c = sum c d in
+    let b = rotr 24 (bit_xor b c) in
+    let a = sum a b in
+    let d = rotr 16 (bit_xor d a) in
+    let c = sum c d in
+    let b = rotr 63 (bit_xor b c) in
+    (a, b, c, d)
+
+-- GB on the words of a block at these four places.
+abbrev pub mix : (a b c d : ℕ) (block : List ℕ) → List ℕ
+mix a b c d block =
+    let new = gb (at block a) (at block b) (at block c) (at block d) in
+    set (set (set (set block a new.0) b new.1) c new.2) d new.3
+
+-- P takes eight registers of two words, S_0 to S_7, and S_i has v_(2i) and v_(2i+1). Here S_0 is at `start` of a block, and
+-- each other one `stride` words behind the one before it.
+abbrev pub place : (start stride i : ℕ) → ℕ
+place start stride i = start + stride * (i / 2) + i % 2
+
+unfoldable pub permute : (start stride : ℕ) (block : List ℕ) → List ℕ
+permute start stride block =
+    let v = place start stride in
+    let block = mix (v 0) (v 4) (v 8) (v 12) block in
+    let block = mix (v 1) (v 5) (v 9) (v 13) block in
+    let block = mix (v 2) (v 6) (v 10) (v 14) block in
+    let block = mix (v 3) (v 7) (v 11) (v 15) block in
+    let block = mix (v 0) (v 5) (v 10) (v 15) block in
+    let block = mix (v 1) (v 6) (v 11) (v 12) block in
+    let block = mix (v 2) (v 7) (v 8) (v 13) block in
+    mix (v 3) (v 4) (v 9) (v 14) block
+
+-- ---- Section 3.5: the function G
+
+-- A block has 64 registers in eight rows, so register i is the words 2i and 2i + 1. P on the first `count` rows, and on the
+-- first `count` columns.
+unfoldable pub rows : (block : List ℕ) (count : ℕ) → List ℕ
+rows block zero = block
+rows block (suc k) = permute (16 * k) 2 (rows block k)
+
+unfoldable pub columns : (block : List ℕ) (count : ℕ) → List ℕ
+columns block zero = block
+columns block (suc k) = permute (2 * k) 16 (columns block k)
+
+unfoldable pub compress : (x y : List ℕ) → List ℕ
+compress x y = let r = xor x y in xor (columns (rows r 8) 8) r

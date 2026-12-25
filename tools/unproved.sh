@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 upstream=.cache/upstream/rattle
 library=(core os access heap global alloc std)
 # In the order in which they use each other.
-crates=(hashing/sha256 hashing/kdf hashing/blake2b .)
+crates=(hashing/sha256 hashing/kdf hashing/blake2b hashing/argon2 .)
 out=.scratch/unproved
 mkdir -p $out
 

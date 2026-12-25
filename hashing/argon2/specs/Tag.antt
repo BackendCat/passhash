@@ -1,0 +1,50 @@
+-- Argon2 as a whole: RFC 9106, section 3.2, steps 1 to 4, 7 and 8.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.argon2.specs.Compression use xor
+from Rattle.argon2.specs.Filling use block_at, blocks_of, number_of, passes, segment_of
+from Rattle.argon2.specs.LongHash use long_hash
+from Rattle.argon2.types use Cost, Kind
+from Rattle.blake2b.specs use blake2b, bytes_of, words_of
+from Rattle.core.specs.Numbers.Bits use little_endian
+from native.List use length, replicate, set
+from std.List use List, [], ◌++◌
+
+abbrev pub field : List ℕ → List ℕ
+field bytes = little_endian 4 (length bytes) ++ bytes
+
+-- H_0. The version v is 0x13.
+unfoldable pub first_hash :
+    (kind : Kind) (password salt secret associated : List ℕ) (cost : Cost) (count : ℕ) → List ℕ
+first_hash kind password salt secret associated cost count =
+    blake2b
+      (little_endian 4 cost.lanes ++ little_endian 4 count ++ little_endian 4 cost.memory
+        ++ little_endian 4 cost.passes ++ little_endian 4 0x13 ++ little_endian 4 (number_of kind)
+        ++ field password ++ field salt ++ field secret ++ field associated)
+      64
+
+-- B[lane][index], for an index of 0 or 1.
+unfoldable pub first_block : (seed : List ℕ) (index lane : ℕ) → List ℕ
+first_block seed index lane =
+    words_of (long_hash (seed ++ little_endian 4 index ++ little_endian 4 lane) 1024)
+
+-- The memory with the first two blocks of the first `count` lanes.
+unfoldable pub first_blocks : (seed : List ℕ) (cost : Cost) (count : ℕ) → List (List ℕ)
+first_blocks seed cost zero = replicate (blocks_of cost) (replicate 128 0)
+first_blocks seed cost (suc lane) =
+    let start = lane * (4 * segment_of cost) in
+    set (set (first_blocks seed cost lane) start (first_block seed 0 lane)) (start + 1) (first_block seed 1 lane)
+
+-- C, up to lane `lane`: the last blocks of the lanes, combined.
+unfoldable pub last_blocks : (memory : List (List ℕ)) (cost : Cost) (lane : ℕ) → List ℕ
+last_blocks memory cost zero = block_at memory (4 * segment_of cost - 1)
+last_blocks memory cost (suc lane) =
+    xor (last_blocks memory cost lane)
+      (block_at memory (suc lane * (4 * segment_of cost) + (4 * segment_of cost - 1)))
+
+unfoldable pub argon2 :
+    (kind : Kind) (password salt secret associated : List ℕ) (cost : Cost) (count : ℕ) → List ℕ
+argon2 kind password salt secret associated cost count =
+    let seed = first_hash kind password salt secret associated cost count in
+    let memory = passes kind cost (first_blocks seed cost cost.lanes) cost.passes in
+    long_hash (bytes_of (last_blocks memory cost (cost.lanes - 1))) count

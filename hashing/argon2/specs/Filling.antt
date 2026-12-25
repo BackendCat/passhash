@@ -1,0 +1,136 @@
+-- Filling the memory: RFC 9106, section 3.2, steps 5 and 6, and section 3.4.
+--
+-- The memory is a list of blocks, lane after lane: B[i][j] is at i * q + j. The names are those of the RFC: p lanes of
+-- q = 4 * `segment` blocks, and a segment is what a lane and a slice share.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.argon2.specs.Compression use at, compress, xor
+from Rattle.argon2.types.Kind use D, I, Id
+from Rattle.argon2.types use Cost, Kind, filling-Place
+from native.Bool use eqb, ltb
+from native.List use get_or, replicate, set
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+-- Step 2: m' = 4 * p * floor(m / 4p), so a lane has q = m' / p = 4 * floor(m / 4p) blocks, and a segment q / 4.
+abbrev pub segment_of : Cost → ℕ
+segment_of cost = cost.memory / (4 * cost.lanes)
+
+abbrev pub blocks_of : Cost → ℕ
+blocks_of cost = cost.lanes * (4 * segment_of cost)
+
+-- What `y` is in the RFC.
+abbrev pub number_of : Kind → ℕ
+number_of D = 0
+number_of I = 1
+number_of Id = 2
+
+abbrev pub block_at : (memory : List (List ℕ)) (i : ℕ) → List ℕ
+block_at memory i = get_or memory i []
+
+-- ---- Section 3.4.1: J_1 and J_2, here as the two halves of one word
+
+-- Whether they are computed as for Argon2i.
+abbrev pub is_independent : (kind : Kind) (pass slice : ℕ) → Bool
+is_independent D pass slice = false
+is_independent I pass slice = true
+is_independent Id pass slice = eqb pass 0 && ltb slice 2
+
+-- Column j - 1, or the last column if j is 0.
+abbrev pub previous_block : (here : filling-Place) (segment : ℕ) → ℕ
+previous_block here segment =
+    let j = here.slice * segment + here.index in
+    here.lane * (4 * segment) + cond (eqb j 0) (4 * segment - 1) (j - 1)
+
+-- G(ZERO, G(ZERO, Z || i || ZERO)), for the i whose 128 words this index is among. The first i is 1.
+unfoldable pub address_block : (kind : Kind) (cost : Cost) (here : filling-Place) → List ℕ
+address_block kind cost here =
+    let zeros = replicate 128 0 in
+    let input = [
+      here.pass, here.lane, here.slice, blocks_of cost, cost.passes, number_of kind, here.index / 128 + 1
+    ] in
+    compress zeros (compress zeros (input ++ replicate 121 0))
+
+abbrev pub pseudo_random :
+    (kind : Kind) (cost : Cost) (here : filling-Place) (memory : List (List ℕ)) → ℕ
+pseudo_random kind cost here memory =
+    cond (is_independent kind here.pass here.slice)
+      (at (address_block kind cost here) (here.index % 128))
+      (at (block_at memory (previous_block here (segment_of cost))) 0)
+
+-- ---- Section 3.4.2: the block to read
+
+-- W, as its size and the column where it starts: the segments of the first pass that are complete, or later the last three.
+-- The RFC leaves out B[i][j-1], which in the own lane is the last block of this segment, and else the last of W if this is
+-- the first block of its segment. The oldest block of W counts as its first.
+abbrev pub window_size : (here : filling-Place) (segment lane : ℕ) → ℕ
+window_size here segment lane =
+    let complete = cond (eqb here.pass 0) here.slice 3 * segment in
+    cond (eqb lane here.lane) (complete + here.index - 1) (cond (eqb here.index 0) (complete - 1) complete)
+
+abbrev pub window_start : (here : filling-Place) (segment : ℕ) → ℕ
+window_start here segment = cond (eqb here.pass 0) 0 ((here.slice + 1) * segment)
+
+abbrev pub reference_block : (here : filling-Place) (segment lanes word : ℕ) → ℕ
+reference_block here segment lanes word =
+    let j1 = word % 2 ^ 32 in
+    let j2 = word / 2 ^ 32 in
+    let lane = cond (eqb here.pass 0 && eqb here.slice 0) here.lane (j2 % lanes) in
+    let size = window_size here segment lane in
+    let x = j1 * j1 / 2 ^ 32 in
+    let y = size * x / 2 ^ 32 in
+    let zz = size - 1 - y in
+    lane * (4 * segment) + (window_start here segment + zz) % (4 * segment)
+
+-- ---- Section 3.2, steps 5 and 6
+
+-- The memory after one more block. In later passes the new block is combined with the old one.
+unfoldable pub next_block : (kind : Kind) (cost : Cost) (here : filling-Place) (memory : List (List ℕ)) → List (List ℕ)
+next_block kind cost here memory =
+    let segment = segment_of cost in
+    let word = pseudo_random kind cost here memory in
+    let new =
+      compress (block_at memory (previous_block here segment))
+        (block_at memory (reference_block here segment cost.lanes word)) in
+    let this = here.lane * (4 * segment) + here.slice * segment + here.index in
+    set memory this (cond (eqb here.pass 0) new (xor new (block_at memory this)))
+
+-- The first two blocks of each lane are there before the first pass.
+abbrev pub first_index : (pass slice : ℕ) → ℕ
+first_index pass slice = cond (eqb pass 0 && eqb slice 0) 2 0
+
+-- The first `count` blocks of a segment that are to be computed.
+unfoldable pub indices : (kind : Kind) (cost : Cost) (pass slice lane : ℕ) (memory : List (List ℕ)) (count : ℕ) → List (List ℕ)
+indices kind cost pass slice lane memory zero = memory
+indices kind cost pass slice lane memory (suc i) =
+    next_block kind cost (record { pass = pass; slice = slice; lane = lane; index = first_index pass slice + i })
+      (indices kind cost pass slice lane memory i)
+
+abbrev pub fill_segment :
+    (kind : Kind) (cost : Cost) (pass slice lane : ℕ) (memory : List (List ℕ)) → List (List ℕ)
+fill_segment kind cost pass slice lane memory =
+    indices kind cost pass slice lane memory (segment_of cost - first_index pass slice)
+
+-- Slice by slice, and all lanes of a slice before the next one.
+unfoldable pub lanes : (kind : Kind) (cost : Cost) (pass slice : ℕ) (memory : List (List ℕ)) (count : ℕ) → List (List ℕ)
+lanes kind cost pass slice memory zero = memory
+lanes kind cost pass slice memory (suc lane) =
+    fill_segment kind cost pass slice lane (lanes kind cost pass slice memory lane)
+
+unfoldable pub slices : (kind : Kind) (cost : Cost) (pass : ℕ) (memory : List (List ℕ)) (count : ℕ) → List (List ℕ)
+slices kind cost pass memory zero = memory
+slices kind cost pass memory (suc slice) =
+    lanes kind cost pass slice (slices kind cost pass memory slice) cost.lanes
+
+unfoldable pub passes : (kind : Kind) (cost : Cost) (memory : List (List ℕ)) (count : ℕ) → List (List ℕ)
+passes kind cost memory zero = memory
+passes kind cost memory (suc pass) = slices kind cost pass (passes kind cost memory pass) 4
+
+-- ---- For the contracts of the code
+
+-- The RFC's limits on these numbers, and a memory that was divided accordingly.
+abbrev pub IsFor : (cost : Cost) (segment count : ℕ) → Type 0
+IsFor cost segment count =
+    (1 ≤ cost.lanes) × (cost.lanes < 2 ^ 24) × (cost.memory < 2 ^ 32) × (cost.passes < 2 ^ 32) × (2 ≤ segment)
+    × (segment ≡ segment_of cost) × (count ≡ blocks_of cost)

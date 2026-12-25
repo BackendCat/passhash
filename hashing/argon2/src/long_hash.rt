@@ -1,0 +1,27 @@
+//! The hash of any length that Argon2 makes out of BLAKE2b, RFC 9106, section 3.3.
+
+use blake2b::blake2b;
+
+pub(crate) fn long_hash(message: &[u8], count: usize) -> Vec<u8>
+    requires { (1 ≤ count) × (count < 2 ^ 32) }
+    ensures length { length result ≡ count }
+    ensures value { result ≡ specs.long_hash message.now count }
+{
+    let mut first_message = (count as u32).to_le_bytes().to_vec();
+    first_message.extend_from_slice(message);
+    if count <= 64 {
+        return blake2b(&first_message, count);
+    }
+
+    // Each hash but the last gives its first half.
+    let mut latest = blake2b(&first_message, 64);
+    let mut hash = latest[..32].to_vec();
+    while count - hash.len() > 64 {
+        latest = blake2b(&latest, 64);
+        hash.extend_from_slice(&latest[..32]);
+    }
+
+    let last = blake2b(&latest, count - hash.len());
+    hash.extend_from_slice(&last);
+    hash
+}

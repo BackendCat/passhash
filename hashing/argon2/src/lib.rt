@@ -1,0 +1,140 @@
+//! Argon2d, Argon2i and Argon2id, version 0x13, RFC 9106. Any number of lanes, computed one after another.
+//!
+//! Ported from the `argon2` crate of RustCrypto, version 0.6.0, commit b26f94fc39afe15839caef7d5dd1a505f2d10a4a, files
+//! `src/lib.rs`, `src/block.rs` and `src/blake2b_long.rs`, licensed MIT or Apache-2.0.
+//!
+//! What differs, and why:
+//! - A block's place is worked out from its pass, slice, lane and index each time, as the RFC gives it, and not carried
+//!   along, so each step says which block it writes.
+//! - There are no threads. More lanes give the same result as elsewhere, and take as long as they do together.
+//!
+//! Which blocks Argon2d reads depends on the password. The same holds for Argon2id after the first half of the first
+//! pass. That is how they are defined.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod compression;
+mod filling;
+mod long_hash;
+
+use blake2b::{blake2b, bytes_of, words_of};
+use compression::xor;
+use filling::fill;
+use long_hash::long_hash;
+
+/// How the blocks to read are chosen: by the password (`D`), by the numbers alone (`I`), or first the one and then the
+/// other (`Id`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    D,
+    I,
+    Id,
+}
+
+#[derive(Clone, Copy)]
+pub struct Inputs<'a> {
+    pub password: &'a [u8],
+    pub salt: &'a [u8],
+    /// The RFC's K. Usually empty.
+    pub secret: &'a [u8],
+    /// The RFC's X. Usually empty.
+    pub associated: &'a [u8],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Cost {
+    /// In KiB. It is rounded down to a multiple of four times the lanes.
+    pub memory: u32,
+    pub passes: u32,
+    pub lanes: u32,
+}
+
+/// The RFC's tag, of `count` bytes.
+pub fn argon2(kind: Kind, inputs: Inputs, cost: Cost, count: usize) -> Vec<u8>
+    requires inputs {
+        (length inputs.password.now < 2 ^ 32) × (length inputs.salt.now < 2 ^ 32)
+        × (length inputs.secret.now < 2 ^ 32) × (length inputs.associated.now < 2 ^ 32)
+    }
+    requires cost {
+        (1 ≤ cost.passes) × (1 ≤ cost.lanes) × (cost.lanes < 2 ^ 24) × (8 * cost.lanes ≤ cost.memory)
+    }
+    requires count { (4 ≤ count) × (count < 2 ^ 32) }
+    ensures length { length result ≡ count }
+    ensures value {
+        result ≡ specs.argon2 kind inputs.password.now inputs.salt.now inputs.secret.now inputs.associated.now cost count
+    }
+{
+    let seed = first_hash(kind, inputs, cost, count);
+    let (lanes, segment) = (cost.lanes as usize, (cost.memory / (4 * cost.lanes)) as usize);
+
+    let mut memory = vec![[0; 128]; lanes * (4 * segment)];
+    for lane in 0..lanes {
+        memory[lane * (4 * segment)] = first_block(&seed, 0, lane as u32);
+        memory[lane * (4 * segment) + 1] = first_block(&seed, 1, lane as u32);
+    }
+    fill(kind, cost, segment, &mut memory);
+
+    let mut mixed = memory[4 * segment - 1];
+    for lane in 1..lanes {
+        mixed = xor(&mixed, &memory[lane * (4 * segment) + (4 * segment - 1)]);
+    }
+    long_hash(&bytes_of(&mixed), count)
+}
+
+/// The RFC's H_0.
+fn first_hash(kind: Kind, inputs: Inputs, cost: Cost, count: usize) -> Vec<u8>
+    requires count { count < 2 ^ 32 }
+    requires inputs {
+        (length inputs.password.now < 2 ^ 32) × (length inputs.salt.now < 2 ^ 32)
+        × (length inputs.secret.now < 2 ^ 32) × (length inputs.associated.now < 2 ^ 32)
+    }
+    ensures length { length result ≡ 64 }
+    ensures value {
+        result
+            ≡ specs.first_hash kind inputs.password.now inputs.salt.now inputs.secret.now inputs.associated.now cost
+                count
+    }
+{
+    let mut message = Vec::new();
+    for number in [cost.lanes, count as u32, cost.memory, cost.passes, 0x13, number_of(kind)] {
+        message.extend_from_slice(&number.to_le_bytes());
+    }
+    push_field(&mut message, inputs.password);
+    push_field(&mut message, inputs.salt);
+    push_field(&mut message, inputs.secret);
+    push_field(&mut message, inputs.associated);
+    blake2b(&message, 64)
+}
+
+/// A field with its length in front.
+fn push_field(message: &mut Vec<u8>, field: &[u8])
+    requires { length field.now < 2 ^ 32 }
+    ensures { message.new ≡ message.old ++ specs.field field.now }
+{
+    message.extend_from_slice(&(field.len() as u32).to_le_bytes());
+    message.extend_from_slice(field);
+}
+
+/// The first or the second block of a lane.
+fn first_block(seed: &[u8], index: u32, lane: u32) -> [u64; 128]
+    ensures { result ≡ specs.first_block seed.now index lane }
+{
+    let mut message = seed.to_vec();
+    message.extend_from_slice(&index.to_le_bytes());
+    message.extend_from_slice(&lane.to_le_bytes());
+
+    let mut block = [0; 128];
+    block.copy_from_slice(&words_of(&long_hash(&message, 1024)));
+    block
+}
+
+pub(crate) fn number_of(kind: Kind) -> u32
+    ensures { result ≡ specs.number_of kind }
+{
+    match kind {
+        Kind::D => 0,
+        Kind::I => 1,
+        Kind::Id => 2,
+    }
+}

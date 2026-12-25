@@ -5,6 +5,7 @@ rattle_binary(
     proved = False,
     deps = [
         "//:passhash",
+        "//hashing/argon2",
         "//hashing/blake2b",
         "//hashing/kdf",
         "//hashing/sha256",

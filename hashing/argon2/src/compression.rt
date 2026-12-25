@@ -1,0 +1,109 @@
+//! The compression function G on blocks of 128 words, RFC 9106, sections 3.5 and 3.6.
+
+pub(crate) fn compress(x: &[u64; 128], y: &[u64; 128]) -> [u64; 128]
+    ensures { result ≡ specs.compress x.now y.now }
+{
+    let r = xor(x, y);
+
+    let mut z = r;
+    for k in 0..8 {
+        permute(16 * k, 2, &mut z);
+    }
+    for k in 0..8 {
+        permute(2 * k, 16, &mut z);
+    }
+    xor(&z, &r)
+}
+
+pub(crate) fn xor(left: &[u64; 128], right: &[u64; 128]) -> [u64; 128]
+    ensures { result ≡ specs.xor left.now right.now }
+{
+    let mut mixed = *left;
+    for i in 0..128 {
+        mixed[i] ^= right[i];
+    }
+    mixed
+}
+
+/// Mixes eight pairs of words. The first is at `start`, and the next ones are `stride` words apart: a row of the block with
+/// a stride of 2, and a column with one of 16.
+#[inline(always)]
+fn permute(start: usize, stride: usize, block: &mut [u64; 128])
+    requires { start + 7 * stride + 1 < 128 }
+    ensures { block.new ≡ specs.permute start stride block.old }
+{
+    let v0 = place(start, stride, 0);
+    let v1 = place(start, stride, 1);
+    let v2 = place(start, stride, 2);
+    let v3 = place(start, stride, 3);
+    let v4 = place(start, stride, 4);
+    let v5 = place(start, stride, 5);
+    let v6 = place(start, stride, 6);
+    let v7 = place(start, stride, 7);
+    let v8 = place(start, stride, 8);
+    let v9 = place(start, stride, 9);
+    let v10 = place(start, stride, 10);
+    let v11 = place(start, stride, 11);
+    let v12 = place(start, stride, 12);
+    let v13 = place(start, stride, 13);
+    let v14 = place(start, stride, 14);
+    let v15 = place(start, stride, 15);
+
+    mix(v0, v4, v8, v12, block);
+    mix(v1, v5, v9, v13, block);
+    mix(v2, v6, v10, v14, block);
+    mix(v3, v7, v11, v15, block);
+
+    mix(v0, v5, v10, v15, block);
+    mix(v1, v6, v11, v12, block);
+    mix(v2, v7, v8, v13, block);
+    mix(v3, v4, v9, v14, block);
+}
+
+/// Where word `i` of the sixteen is in the block.
+#[inline(always)]
+fn place(start: usize, stride: usize, i: usize) -> usize
+    requires { (start + 7 * stride + 1 < 128) × (i < 16) }
+    ensures value { result ≡ specs.place start stride i }
+    ensures inside { result < 128 }
+{
+    start + stride * (i / 2) + i % 2
+}
+
+#[inline(always)]
+fn mix(a: usize, b: usize, c: usize, d: usize, block: &mut [u64; 128])
+    requires { (a < 128) × (b < 128) × (c < 128) × (d < 128) }
+    ensures { block.new ≡ specs.mix a b c d block.old }
+{
+    let (new_a, new_b, new_c, new_d) = mixed(block[a], block[b], block[c], block[d]);
+    block[a] = new_a;
+    block[b] = new_b;
+    block[c] = new_c;
+    block[d] = new_d;
+}
+
+/// The RFC's function GB.
+#[inline(always)]
+fn mixed(a: u64, b: u64, c: u64, d: u64) -> (u64, u64, u64, u64)
+    ensures { result ≡ specs.gb a b c d }
+{
+    let a = sum(a, b);
+    let d = (d ^ a).rotate_right(32);
+    let c = sum(c, d);
+    let b = (b ^ c).rotate_right(24);
+
+    let a = sum(a, b);
+    let d = (d ^ a).rotate_right(16);
+    let c = sum(c, d);
+    let b = (b ^ c).rotate_right(63);
+
+    (a, b, c, d)
+}
+
+/// The sum, and twice the product of the low halves.
+#[inline(always)]
+fn sum(a: u64, b: u64) -> u64
+    ensures { result ≡ specs.sum a b }
+{
+    a.wrapping_add(b).wrapping_add(((a & 0xffff_ffff) * (b & 0xffff_ffff)).wrapping_mul(2))
+}

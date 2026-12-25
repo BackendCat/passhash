@@ -1,0 +1,16 @@
+-- Argon2 as RFC 9106 states it (September 2021), for its three kinds. A reader has to trust the files named here, except
+-- `Lemmas`, and those of BLAKE2b.
+
+pub mod Compression
+pub mod LongHash
+pub mod Filling
+pub mod Tag
+-- What each function may do besides computing.
+pub mod Allows
+-- Theorems about the definitions. AnTT checks them, so a reader can skip their proofs.
+pub mod Lemmas
+
+pub from Compression use *
+pub from LongHash use *
+pub from Filling use *
+pub from Tag use *

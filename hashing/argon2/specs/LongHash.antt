@@ -1,0 +1,27 @@
+-- The hash function H' of any length: RFC 9106, section 3.3.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.blake2b.specs use blake2b
+from Rattle.core.specs.Numbers.Bits use little_endian
+from native.Bool use leb
+from native.List use take
+from std.Bool use cond
+from std.List use List, [], ◌++◌
+
+-- `chain message count i` is V_(i+1).
+unfoldable pub chain : (message : List ℕ) (count i : ℕ) → List ℕ
+chain message count zero = blake2b (little_endian 4 count ++ message) 64
+chain message count (suc i) = blake2b (chain message count i) 64
+
+-- W_1 to W_i one after another.
+unfoldable pub halves : (message : List ℕ) (count i : ℕ) → List ℕ
+halves message count zero = []
+halves message count (suc i) = halves message count i ++ take 32 (chain message count i)
+
+-- r = ceil(T/32) - 2
+unfoldable pub long_hash : (message : List ℕ) (count : ℕ) → List ℕ
+long_hash message count =
+    let r = (count + 31) / 32 - 2 in
+    cond (leb count 64)
+      (blake2b (little_endian 4 count ++ message) count)
+      (halves message count r ++ blake2b (chain message count (r - 1)) (count - 32 * r))
