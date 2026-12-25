@@ -1,13 +1,14 @@
 A stored text that may ask for any amount of memory.
-Refused: goal computed-key-requires-clause-affordable
+Refused: goal computed-key-requires-clause-memory
+Refused: goal returns-clause-verdict
 
 --- a/src/lib.rt
 +++ b/src/lib.rt
-@@ -84,10 +84,6 @@
+@@ -108,10 +108,6 @@
      }
  {
      let Some(it) = stored::read(stored) else { return Err(Unreadable::Malformed) };
--    if !it.algorithm.is_affordable() {
+-    if !it.algorithm.is_within(memory_limit, work_limit) {
 -        return Err(Unreadable::TooCostly);
 -    }
 -

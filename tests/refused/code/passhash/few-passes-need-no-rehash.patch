@@ -1,0 +1,14 @@
+A text with one pass less that is never renewed.
+Refused: `needs_rehash_with` has goals
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -143,7 +143,7 @@
+     let (new_memory, new_work) = (new.memory(), new.work());
+ 
+     let is_dearer = old_memory > new_memory || old_work > new_work;
+-    let is_lower = old_memory < new_memory || old_work < new_work || it.salt.len() < 16 || it.hash.len() < 32;
++    let is_lower = old_memory < new_memory || it.salt.len() < 16 || it.hash.len() < 32;
+     !is_dearer && is_lower
+ }
+ 

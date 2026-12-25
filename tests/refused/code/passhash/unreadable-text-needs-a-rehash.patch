@@ -1,0 +1,14 @@
+A text that can't be read, and that is to be replaced.
+Refused: goal returns-else-read-clause-due
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -137,7 +137,7 @@
+         (it : types.stored-Stored) → specs.Reads stored.now it → result ≡ specs.is_due it cost.algorithm
+     }
+ {
+-    let Some(it) = stored::read(stored) else { return false };
++    let Some(it) = stored::read(stored) else { return true };
+     let (old, new) = (it.algorithm, cost.algorithm());
+     let (old_memory, old_work) = (old.memory(), old.work());
+     let (new_memory, new_work) = (new.memory(), new.work());

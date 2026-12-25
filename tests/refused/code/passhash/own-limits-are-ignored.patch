@@ -1,0 +1,14 @@
+Limits of the caller that are taken and never looked at.
+Refused: goal returns-then-not-is_affordable-clause-verdict
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -108,7 +108,7 @@
+     }
+ {
+     let Some(it) = stored::read(stored) else { return Err(Unreadable::Malformed) };
+-    if !it.algorithm.is_within(memory_limit, work_limit) {
++    if !it.algorithm.is_affordable() {
+         return Err(Unreadable::TooCostly);
+     }
+ 

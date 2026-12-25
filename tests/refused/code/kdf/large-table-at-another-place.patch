@@ -1,0 +1,14 @@
+scrypt that is right for tables of up to 2^31 blocks, and looks at a wrong one beyond.
+Refused: Looked for `known.element-value-2.value * 2 ^ 32
+
+--- a/src/scrypt.rt
++++ b/src/scrypt.rt
+@@ -60,7 +60,7 @@
+     }
+ 
+     for _ in 0..n {
+-        let j = (mixed[width - 16] as usize + ((mixed[width - 15] as usize) << 32)) & (n - 1);
++        let j = (mixed[width - 16] as usize + ((mixed[width - 15] as usize) << 31)) & (n - 1);
+         xor(&mut mixed, &table[width * j..width * (j + 1)]);
+         block_mix(&mixed, &mut next);
+         swap(&mut mixed, &mut next);

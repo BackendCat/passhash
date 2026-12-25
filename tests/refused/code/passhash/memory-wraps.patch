@@ -1,0 +1,14 @@
+A memory that is counted in 64 bits, so that a huge one looks small.
+Refused: one has `340282366920938463463374607431768211456` (expected) and the other has `18446744073709551616`
+
+--- a/src/cost.rt
++++ b/src/cost.rt
+@@ -42,7 +42,7 @@
+         match self {
+             Algorithm::Argon2id { memory, .. } => 1024 * memory as u128,
+             // Behind the table there are the blocks before and after the mixing, and two that are mixed.
+-            Algorithm::Scrypt { log_n, r, p } => 128 * r as u128 * ((1u128 << log_n) + 2 * p as u128 + 2),
++            Algorithm::Scrypt { log_n, r, p } => (128 * r as u64 * ((1u64 << log_n) + 2 * p as u64 + 2)) as u128,
+         }
+     }
+ 

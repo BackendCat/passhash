@@ -1,0 +1,15 @@
+A text with more memory than new ones that is replaced for its lower work.
+Refused: `needs_rehash_with` has goals
+Refused: goal returns-clause-due
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -142,7 +142,7 @@
+     let (old_memory, old_work) = (old.memory(), old.work());
+     let (new_memory, new_work) = (new.memory(), new.work());
+ 
+-    let is_dearer = old_memory > new_memory || old_work > new_work;
++    let is_dearer = old_work > new_work;
+     let is_lower = old_memory < new_memory || old_work < new_work || it.salt.len() < 16 || it.hash.len() < 32;
+     !is_dearer && is_lower
+ }
