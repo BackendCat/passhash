@@ -1,8 +1,18 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
-from Rattle.argon2.crate.given use compression-compress-given, compression-xor-given
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.argon2.crate.given use
+    argon2-given, compression-compress-given, compression-xor-given, filling-fill-given,
+    filling-fill_segment-given, first_hash-given, long_hash-long_hash-given
 from Rattle.argon2.specs.Compression use columns, rows, xor
+from Rattle.argon2.specs.Filling use address_block, blocks_of, indices, lanes, number_of, passes, slices
 from Rattle.argon2.specs.Lemmas.Blocks use half_done
+from Rattle.argon2.specs.Lemmas.Memory use numbers
+from Rattle.argon2.specs.LongHash use chain, halves
+from Rattle.argon2.specs.Tag use first_blocks, last_blocks
+from native.List use length
+from std.Bool use true
+from std.List use [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
 
 abbrev pub compression-compress {𝓁} : compression-compress-given {𝓁, _}
@@ -14,4 +24,55 @@ compression-compress = record {
 abbrev pub compression-xor {𝓁} : compression-xor-given {𝓁, _}
 compression-xor = record {
   loop-i = λ now. half_done now.mixed now.right.now now.i ≡ xor now.left.now now.right.now;
+}
+
+abbrev pub filling-fill_segment {𝓁} : filling-fill_segment-given {𝓁, _}
+filling-fill_segment = record {
+  loop-index = λ now.
+      (now.memory.old
+        ≡ indices now.kind now.cost now.pass now.slice now.lane now.args.memory.old (now.index - now.first))
+      × (now.independent ≡ true
+          → now.first < now.index
+          → now.addresses
+            ≡ address_block now.kind now.cost
+                (record { pass = now.pass; slice = now.slice; lane = now.lane; index = now.index - 1 }));
+}
+
+abbrev pub filling-fill {𝓁} : filling-fill-given {𝓁, _}
+filling-fill = record {
+  loop-pass = λ now. now.memory.old ≡ passes now.kind now.cost now.args.memory.old now.pass;
+  loop-slice = λ now.
+      now.memory.old
+      ≡ slices now.kind now.cost now.pass (passes now.kind now.cost now.args.memory.old now.pass) now.slice;
+  loop-lane = λ now.
+      now.memory.old
+      ≡ lanes now.kind now.cost now.pass now.slice
+          (slices now.kind now.cost now.pass (passes now.kind now.cost now.args.memory.old now.pass) now.slice)
+          now.lane;
+}
+
+-- `length now.hash / 32` halves are done.
+abbrev pub long_hash-long_hash {𝓁} : long_hash-long_hash-given {𝓁, _}
+long_hash-long_hash = record {
+  loop-count = λ now.
+      let done = length now.hash / 32 in
+      (length now.hash ≡ 32 * done) × (1 ≤ done) × (length now.hash + 32 < now.count)
+      × (now.hash ≡ halves now.message.now now.count done)
+      × (now.latest ≡ chain now.message.now now.count (done - 1)) × (length now.latest ≡ 64);
+  loop-count-measure = λ now. now.count - length now.hash;
+}
+
+abbrev pub first_hash {𝓁} : first_hash-given {𝓁, _}
+first_hash = record {
+  loop-number = λ now.
+      let cost = now.args.cost in
+      now.message ++ numbers now.number-iterator
+      ≡ numbers [ cost.lanes, now.args.count, cost.memory, cost.passes, 0x13, number_of now.args.kind ];
+}
+
+abbrev pub argon2 {𝓁} : argon2-given {𝓁, _}
+argon2 = record {
+  loop-lane = λ now.
+      (now.memory ≡ first_blocks now.seed now.cost now.lane) × (length now.memory ≡ blocks_of now.cost);
+  loop-lane-2 = λ now. now.mixed ≡ last_blocks now.memory now.args.cost (now.lane - 1);
 }

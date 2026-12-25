@@ -1,0 +1,233 @@
+-- Filling the memory.
+from RattleGenerated.Prelude use ThisTarget
+mod Filling ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.argon2.crate.needs use
+    filling-address_block-returns-goal, filling-fill-loop-lane-preserved-goal,
+    filling-fill-loop-pass-preserved-goal, filling-fill-loop-slice-preserved-goal,
+    filling-fill_segment-loop-index-init-goal, filling-fill_segment-loop-index-preserved-goal, filling-reference_block-overflow_mul-back-2-goal,
+    filling-reference_block-returns-goal
+from Rattle.argon2.specs.Compression use at, compress, xor
+from Rattle.argon2.specs.Filling use
+    address_block, block_at, fill_segment, first_index, indices, is_independent, lanes, next_block, number_of, passes,
+    previous_block, pseudo_random, reference_block, segment_of, slices, window_size, window_start
+from Rattle.argon2.specs.Lemmas.Blocks use low_half
+from Rattle.argon2.specs.Lemmas.Memory use
+    block_here, indices-next, indices-start, lanes-next, passes-next, same_addresses, slices-next, word_here
+from Rattle.argon2.specs.Lemmas.Places use lane_fits
+from Rattle.argon2.types use Cost, Kind, filling-Place
+from RattleLanguage.Target use address_space
+from native.Bool use eqb
+from native.List use replicate, set
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+product_fits : (count half : ℕ) → count < 2 ^ 32 → half < 2 ^ 32 → count * (half * half / 2 ^ 32) < 2 ^ 64
+product_fits count half small_count small_half =
+    let square : half * half ≤ 2 ^ 32 * half = grind in
+    let quotient : half * half / 2 ^ 32 < 2 ^ 32 = omega in
+    grind only (small_count, quotient)
+
+pub filling-reference_block-overflow_mul-back-2 {𝓁} : filling-reference_block-overflow_mul-back-2-goal {𝓁}
+filling-reference_block-overflow_mul-back-2 known =
+    let segment = known.args.segment in
+    let fits = lane_fits known.args.at.lane known.args.lanes (4 * segment) known.requires.1 in
+    let few : known.if-lane-lane.count < 2 ^ 32 = grind in
+    let half : known.j1.result < 2 ^ 32 = omega (known.j1.is, low_half known.args.word) in
+    product_fits known.if-lane-lane.count known.j1.result few half
+
+pub filling-reference_block-returns {𝓁} : filling-reference_block-returns-goal {𝓁}
+filling-reference_block-returns known =
+    let at = known.args.at in
+    let segment = known.args.segment in
+    let lane : known.if-is_first_slice.lane
+        ≡ cond (eqb at.pass 0 && eqb at.slice 0) at.lane (known.args.word / 2 ^ 32 % known.args.lanes) =
+      grind in
+    let count : known.if-lane-lane.count ≡ window_size at segment known.if-is_first_slice.lane = grind in
+    let start : known.if-pass-eq0-3.start ≡ window_start at segment = grind in
+    let half : known.j1.result ≡ known.args.word % 2 ^ 32 = known.j1.is ∙ low_half known.args.word in
+    rw (known.position.is, known.back.is, start, count, half, lane) refl
+
+pub filling-address_block-returns {𝓁} : filling-address_block-returns-goal {𝓁}
+unfolding address_block replicate set
+filling-address_block-returns known =
+    known.compress-2.ensures.value
+    ∙ rw (known.compress.ensures.value, known.number_of.ensures.value, known.requires.0) refl
+
+pub filling-fill-loop-lane-preserved {𝓁} : filling-fill-loop-lane-preserved-goal {𝓁}
+filling-fill-loop-lane-preserved known =
+    let kind = known.args.kind in
+    let cost = known.args.cost in
+    let pass = known.loop-pass.pass in
+    let slice = known.loop-slice.slice in
+    let lane = known.loop-lane.lane in
+    let start = slices kind cost pass (passes kind cost known.args.memory.old pass) slice in
+    let next : (lane + 1) % address_space known.target ≡ lane + 1 = grind in
+    known.fill_segment.ensures.value
+    ∙ ap (fill_segment kind cost pass slice lane) known.loop-lane.invariant
+    ∙ sym (lanes-next kind cost pass slice start lane)
+    ∙ ap (lanes kind cost pass slice start) (sym next)
+
+pub filling-fill-loop-slice-preserved {𝓁} : filling-fill-loop-slice-preserved-goal {𝓁}
+filling-fill-loop-slice-preserved known =
+    let kind = known.args.kind in
+    let cost = known.args.cost in
+    let pass = known.loop-pass.pass in
+    let slice = known.loop-slice.slice in
+    let start = passes kind cost known.args.memory.old pass in
+    let next : (slice + 1) % address_space known.target ≡ slice + 1 = grind in
+    let done : known.loop-lane.lane ≡ cost.lanes = omega only (known.loop-lane.is-between, known.loop-lane-test.is) in
+    known.loop-lane.invariant
+    ∙ ap (lanes kind cost pass slice (slices kind cost pass start slice)) done
+    ∙ sym (slices-next kind cost pass start slice)
+    ∙ ap (slices kind cost pass start) (sym next)
+
+pub filling-fill-loop-pass-preserved {𝓁} : filling-fill-loop-pass-preserved-goal {𝓁}
+filling-fill-loop-pass-preserved known =
+    let kind = known.args.kind in
+    let cost = known.args.cost in
+    let pass = known.loop-pass.pass in
+    let start = known.args.memory.old in
+    let next : (pass + 1) % address_space known.target ≡ pass + 1 = grind in
+    let done : known.loop-slice.slice ≡ 4 = omega only (known.loop-slice.is-between, known.loop-slice-test.is) in
+    known.loop-slice.invariant
+    ∙ ap (slices kind cost pass (passes kind cost start pass)) done
+    ∙ sym (passes-next kind cost start pass)
+    ∙ ap (passes kind cost start) (sym next)
+
+pub filling-fill_segment-loop-index-init {𝓁} : filling-fill_segment-loop-index-init-goal {𝓁}
+filling-fill_segment-loop-index-init known =
+    let first = known.after-if-pass-eq0.first in
+    let none : first - first ≡ 0 = omega in
+    (sym
+        (indices-start known.args.kind known.args.cost known.args.pass known.args.slice known.args.lane
+          known.args.memory.old (first - first) none),
+      λ _ before. absurd omega)
+
+-- The step in the words of the definition, from what the code has read.
+block_computed : (kind : Kind) (cost : Cost) (here : filling-Place) (memory : List (List ℕ))
+    (segment word previous reference : ℕ) (before read : List ℕ)
+    → segment ≡ segment_of cost
+    → word ≡ pseudo_random kind cost here memory
+    → previous ≡ previous_block here segment
+    → reference ≡ reference_block here segment cost.lanes word
+    → block_at memory previous ≡ before
+    → block_at memory reference ≡ read
+    → next_block kind cost here memory
+      ≡ (let this = here.lane * (4 * segment) + here.slice * segment + here.index in
+          set memory this
+            (cond (eqb here.pass 0) (compress before read) (xor (compress before read) (block_at memory this))))
+unfolding next_block
+block_computed kind cost here memory segment word previous reference before read is_segment is_word is_previous
+  is_reference is_before is_read =
+    let shape : ℕ → List ℕ → List ℕ → List (List ℕ) = λ segment before read.
+        let this = here.lane * (4 * segment) + here.slice * segment + here.index in
+        set memory this
+          (cond (eqb here.pass 0) (compress before read) (xor (compress before read) (block_at memory this))) in
+    let drawn = pseudo_random kind cost here memory in
+    let before_there : block_at memory (previous_block here (segment_of cost)) ≡ before =
+      ap (λ segment. block_at memory (previous_block here segment)) (sym is_segment)
+      ∙ ap (block_at memory) (sym is_previous)
+      ∙ is_before in
+    let read_there : block_at memory (reference_block here (segment_of cost) cost.lanes drawn) ≡ read =
+      ap (λ segment. block_at memory (reference_block here segment cost.lanes drawn)) (sym is_segment)
+      ∙ ap (λ word. block_at memory (reference_block here segment cost.lanes word)) (sym is_word)
+      ∙ ap (block_at memory) (sym is_reference)
+      ∙ is_read in
+    ap
+      (λ segment.
+        shape segment (block_at memory (previous_block here (segment_of cost)))
+          (block_at memory (reference_block here (segment_of cost) cost.lanes drawn)))
+      (sym is_segment)
+    ∙ ap
+        (λ before. shape segment before (block_at memory (reference_block here (segment_of cost) cost.lanes drawn)))
+        before_there
+    ∙ ap (shape segment before) read_there
+
+pub filling-fill_segment-loop-index-preserved {𝓁} : filling-fill_segment-loop-index-preserved-goal {𝓁}
+filling-fill_segment-loop-index-preserved known =
+    let kind = known.args.kind in
+    let cost = known.args.cost in
+    let pass = known.args.pass in
+    let slice = known.args.slice in
+    let lane = known.args.lane in
+    let segment = known.args.segment in
+    let first = known.after-if-pass-eq0.first in
+    let index = known.loop-index.index in
+    let memory = known.loop-index.memory in
+    let independent = known.is_independent-independent.result in
+    let here : filling-Place = record { pass = pass; slice = slice; lane = lane; index = index } in
+    let next : (index + 1) % address_space known.target ≡ index + 1 = grind in
+    let is_first : first ≡ first_index pass slice = grind in
+    let addresses : independent ≡ true → known.after-if-independent.addresses ≡ address_block kind cost here =
+      λ is. elim known.after-if-independent.branch [
+        | inl way ↦ way.addresses-is ∙ way.address_block-addresses.ensures.value
+        | inr way ↦ elim way.not-then-independent.branch [
+          | inl other ↦ absurd (cc only (is, other.if-independent.is))
+          | inr other ↦
+              let later : first < index =
+                omega only (other.if-index-first.is, known.loop-index.is-between.0) in
+              let same : (index - 1) / 128 ≡ index / 128 = omega only (other.if-index-eq0.is, later) in
+              way.addresses-is
+              ∙ known.loop-index.invariant.1 is later
+              ∙ same_addresses kind cost pass slice lane (index - 1) index same
+        ]
+      ] in
+    let word : known.if-independent-2.word ≡ pseudo_random kind cost here memory =
+      elim known.if-independent-2.branch [
+        | inl way ↦
+            let on : is_independent kind pass slice ≡ true =
+              sym known.is_independent-independent.ensures.value ∙ way.if-independent-2.is in
+            let there : at (address_block kind cost here) (index % 128) ≡ way.element-addresses.value =
+              ap (λ words. at words (index % 128)) (sym (addresses way.if-independent-2.is))
+              ∙ word_here known.after-if-independent.addresses (index % 128) way.element-addresses.value
+                  way.element-addresses.is in
+            way.word-is ∙ sym there ∙ rw on refl
+        | inr way ↦
+            let off : is_independent kind pass slice ≡ false =
+              sym known.is_independent-independent.ensures.value ∙ way.if-independent-2.is in
+            let there : at (block_at memory (previous_block here (segment_of cost))) 0 ≡ way.element-memory-2.value =
+              ap (λ i. at (block_at memory i) 0)
+                (ap (previous_block here) (sym known.requires.cost.5)
+                  ∙ sym known.previous_block-previous.ensures.value)
+              ∙ ap (λ words. at words 0)
+                  (block_here memory known.previous_block-previous.result way.element-memory.value way.element-memory.is)
+              ∙ word_here way.element-memory.value 0 way.element-memory-2.value way.element-memory-2.is in
+            way.word-is ∙ sym there ∙ rw off refl
+      ] in
+    let computed =
+      block_computed kind cost here memory segment known.if-independent-2.word known.previous_block-previous.result
+        known.reference_block.result known.element-memory.value known.element-memory-2.value known.requires.cost.5 word
+        known.previous_block-previous.ensures.value known.reference_block.ensures.value
+        (block_here memory known.previous_block-previous.result known.element-memory.value known.element-memory.is)
+        (block_here memory known.reference_block.result known.element-memory-2.value known.element-memory-2.is) in
+    let place = lane * (4 * segment) + slice * segment + index in
+    let block : known.if-pass-gt0.block
+        ≡ cond (eqb pass 0) (compress known.element-memory.value known.element-memory-2.value)
+            (xor (compress known.element-memory.value known.element-memory-2.value) (block_at memory place)) =
+      elim known.if-pass-gt0.branch [
+        | inl way ↦
+            let later : eqb pass 0 ≡ false = grind only way.if-pass-gt0.is in
+            let old : way.element-memory-3.value ≡ block_at memory place =
+              sym (block_here memory known.this.result way.element-memory-3.value way.element-memory-3.is)
+              ∙ ap (block_at memory) known.this.is in
+            way.block-is
+            ∙ way.xor-block.ensures.value
+            ∙ rw (later, old, known.compress-block.ensures.value) refl
+        | inr way ↦
+            let start : eqb pass 0 ≡ true = grind only way.if-pass-gt0.is in
+            way.block-is ∙ known.compress-block.ensures.value ∙ rw start refl
+      ] in
+    let written : set memory known.this.result known.if-pass-gt0.block ≡ next_block kind cost here memory =
+      ap (λ i. set memory i known.if-pass-gt0.block) known.this.is ∙ ap (set memory place) block ∙ sym computed in
+    let grown : set memory known.this.result known.if-pass-gt0.block
+        ≡ indices kind cost pass slice lane known.args.memory.old (index + 1 - first) =
+      written
+      ∙ ap (next_block kind cost here) known.loop-index.invariant.0
+      ∙ sym (indices-next kind cost pass slice lane known.args.memory.old first index is_first known.loop-index.is-between.0) in
+    let again : index ≡ index + 1 - 1 = omega in
+    rw next (
+      grown,
+      λ is _. addresses is ∙ same_addresses kind cost pass slice lane index (index + 1 - 1) (ap (λ n. n / 128) again))

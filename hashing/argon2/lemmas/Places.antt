@@ -1,0 +1,19 @@
+-- Where blocks are in the memory.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Column `column` of a lane is in the memory.
+pub in_lane : (lane lanes lane_length column : ℕ) → lane < lanes → column < lane_length
+    → lane * lane_length + column < lanes * lane_length
+in_lane lane lanes lane_length column in_lanes in_columns = grind
+
+pub lane_starts : (lane lanes lane_length : ℕ) → lane < lanes → lane * lane_length ≤ lanes * lane_length
+lane_starts lane lanes lane_length in_lanes = grind
+
+pub lane_fits : (lane lanes lane_length : ℕ) → lane < lanes → lane_length ≤ lanes * lane_length
+lane_fits lane lanes lane_length in_lanes = grind
+
+-- Column `index` of a slice is one of the lane.
+pub in_slice : (slice segment index : ℕ) → slice < 4 → index < segment → slice * segment + index < 4 * segment
+in_slice slice segment index in_slices in_segment = grind

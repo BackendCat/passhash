@@ -47,7 +47,7 @@ fn fill_segment(
 
     for index in first..segment {
         let at = Place { pass, slice, lane, index };
-        let previous = previous_block(at, segment);
+        let previous = previous_block(at, segment, cost.lanes as usize);
 
         if independent && (index == first || index % 128 == 0) {
             addresses = address_block(kind, cost, segment, at);
@@ -75,8 +75,10 @@ fn is_independent(kind: Kind, pass: usize, slice: usize) -> bool
 }
 
 /// The block before this one in its lane, or the lane's last one.
-fn previous_block(at: Place, segment: usize) -> usize
-    ensures { result ≡ specs.previous_block at segment }
+fn previous_block(at: Place, segment: usize, lanes: usize) -> usize
+    requires { specs.IsComputed at segment lanes }
+    ensures value { result ≡ specs.previous_block at segment }
+    ensures inside { result < lanes * (4 * segment) }
 {
     let (lane_length, column) = (4 * segment, at.slice * segment + at.index);
     at.lane * lane_length + if column == 0 { lane_length - 1 } else { column - 1 }
@@ -84,6 +86,7 @@ fn previous_block(at: Place, segment: usize) -> usize
 
 /// The 128 words that choose the blocks for the indices around this one, 128 at a time.
 fn address_block(kind: Kind, cost: Cost, segment: usize, at: Place) -> [u64; 128]
+    requires { (segment ≡ specs.segment_of cost) × (specs.blocks_of cost < 2 ^ 32) }
     ensures { result ≡ specs.address_block kind cost at }
 {
     let mut input = [0; 128];
@@ -100,7 +103,9 @@ fn address_block(kind: Kind, cost: Cost, segment: usize, at: Place) -> [u64; 128
 
 /// The block to read, out of the ones that are computed and not about to be overwritten.
 fn reference_block(at: Place, segment: usize, lanes: usize, word: u64) -> usize
-    ensures { result ≡ specs.reference_block at segment lanes word }
+    requires { specs.IsComputed at segment lanes }
+    ensures value { result ≡ specs.reference_block at segment lanes word }
+    ensures inside { result < lanes * (4 * segment) }
 {
     let is_first_slice = at.pass == 0 && at.slice == 0;
     let lane = if is_first_slice { at.lane } else { (word >> 32) as usize % lanes };

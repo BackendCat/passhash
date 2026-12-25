@@ -1,0 +1,106 @@
+-- The hash of any length.
+from RattleGenerated.Prelude use ThisTarget
+mod LongHash ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.argon2.crate.needs use
+    long_hash-long_hash-loop-count-init-goal, long_hash-long_hash-loop-count-preserved-goal,
+    long_hash-long_hash-returns-goal, long_hash-long_hash-returns-then-count-le64-goal
+from Rattle.argon2.specs.Lemmas.Memory use chain-next, chain-zero, halves-next, halves-zero
+from Rattle.argon2.specs.LongHash use chain, halves, long_hash
+from Rattle.blake2b.specs use blake2b
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Numbers.Bits use little_endian
+from native.Bool use leb
+from native.List use length, lengths, take
+from std.Bool use false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+short : (message : List ℕ) (count : ℕ) → count ≤ 64
+    → long_hash message count ≡ blake2b (little_endian 4 count ++ message) count
+unfolding long_hash
+short message count few = let is : leb count 64 ≡ true = grind in rw is refl
+
+long : (message : List ℕ) (count r : ℕ) → 64 < count → 32 * r + 32 < count → count ≤ 32 * r + 64
+    → long_hash message count ≡ halves message count r ++ blake2b (chain message count (r - 1)) (count - 32 * r)
+unfolding long_hash
+long message count r many above below =
+    let is : leb count 64 ≡ false = grind in
+    let same : (count + 31) / 32 - 2 ≡ r = omega in
+    rw (is, same) refl
+
+pub long_hash-long_hash-returns-then-count-le64 {𝓁} : long_hash-long_hash-returns-then-count-le64-goal {𝓁}
+long_hash-long_hash-returns-then-count-le64 known =
+    let message : known.deref.result.now ≡ little_endian 4 known.args.count ++ known.args.message.now =
+      grind with_elements in
+    known.blake2b.ensures.value
+    ∙ ap (λ message. blake2b message known.args.count) message
+    ∙ sym (short known.args.message.now known.args.count known.if-count-le64.is)
+
+pub long_hash-long_hash-loop-count-init {𝓁} : long_hash-long_hash-loop-count-init-goal {𝓁}
+long_hash-long_hash-loop-count-init known =
+    let message = known.args.message.now in
+    let count = known.args.count in
+    let whole : known.deref-2.result.now ≡ little_endian 4 count ++ message = grind with_elements in
+    let latest : known.blake2b-latest.result ≡ chain message count 0 =
+      known.blake2b-latest.ensures.value ∙ ap (λ message. blake2b message 64) whole ∙ sym (chain-zero message count) in
+    let half : known.to_vec-hash.result ≡ take 32 known.blake2b-latest.result = grind with_elements in
+    let size : length known.to_vec-hash.result ≡ 32 =
+      ap length half ∙ grind (lengths, known.blake2b-latest.ensures.length) in
+    let one : length known.to_vec-hash.result / 32 ≡ 1 = omega only size in
+    let hash : known.to_vec-hash.result ≡ halves message count 1 =
+      half
+      ∙ ap (take 32) latest
+      ∙ sym (halves-next message count 0 ∙ ap (λ front. front ++ take 32 (chain message count 0)) (halves-zero message count)) in
+    let room : length known.to_vec-hash.result + 32 < count = omega only (size, known.if-count-le64.is) in
+    rw one (size, omega, room, hash, latest, known.blake2b-latest.ensures.length)
+
+pub long_hash-long_hash-loop-count-preserved {𝓁} : long_hash-long_hash-loop-count-preserved-goal {𝓁}
+long_hash-long_hash-loop-count-preserved known =
+    let message = known.args.message.now in
+    let count = known.args.count in
+    let held = known.loop-count.invariant in
+    let done = length known.loop-count.hash / 32 in
+    let same : known.deref-4.result.now ≡ known.loop-count.latest = grind with_elements in
+    let done_is : done ≡ done - 1 + 1 = omega only held.1 in
+    let latest : known.blake2b-latest-2.result ≡ chain message count done =
+      known.blake2b-latest-2.ensures.value
+      ∙ ap (λ message. blake2b message 64) (same ∙ held.4)
+      ∙ sym (chain-next message count (done - 1))
+      ∙ ap (chain message count) (sym done_is) in
+    let grown : known.borrow-extend_from_slice-2.new
+        ≡ known.loop-count.hash ++ take 32 known.blake2b-latest-2.result =
+      grind with_elements in
+    let size : length known.borrow-extend_from_slice-2.new ≡ 32 * done + 32 =
+      ap length grown ∙ grind (lengths, known.blake2b-latest-2.ensures.length, held.0) in
+    let more : length known.borrow-extend_from_slice-2.new / 32 ≡ done + 1 = omega only size in
+    let hash : known.borrow-extend_from_slice-2.new ≡ halves message count (done + 1) =
+      grown ∙ rw (latest, sym held.3) refl ∙ sym (halves-next message count done) in
+    let test : 64 < count - length known.loop-count.hash =
+      grind only (known.loop-count-test.is, known.len.ensures.value) in
+    let room : length known.borrow-extend_from_slice-2.new + 32 < count = omega only (size, test, held.0) in
+    let sizes : length known.borrow-extend_from_slice-2.new ≡ 32 * (done + 1) = omega only size in
+    let back : done + 1 - 1 ≡ done = omega in
+    rw more (sizes, omega, room, hash, latest ∙ ap (chain message count) (sym back), known.blake2b-latest-2.ensures.length)
+
+pub long_hash-long_hash-returns {𝓁} : long_hash-long_hash-returns-goal {𝓁}
+long_hash-long_hash-returns known =
+    let message = known.args.message.now in
+    let count = known.args.count in
+    let held = known.loop-count.invariant in
+    let done = length known.loop-count.hash / 32 in
+    let same : known.deref-6.result.now ≡ known.loop-count.latest = grind with_elements in
+    let grown : known.borrow-extend_from_slice-3.new ≡ known.loop-count.hash ++ known.blake2b-last.result =
+      grind with_elements in
+    let test : count - length known.loop-count.hash ≤ 64 = grind only (known.loop-count-test.is, known.len.ensures.value) in
+    let rest : count - known.len-2.result ≡ count - 32 * done =
+      ap (λ n. count - n) (known.len-2.ensures.value ∙ held.0) in
+    let last : known.blake2b-last.result ≡ blake2b (chain message count (done - 1)) (count - 32 * done) =
+      known.blake2b-last.ensures.value
+      ∙ ap (λ message. blake2b message (count - known.len-2.result)) (same ∙ held.4)
+      ∙ ap (blake2b (chain message count (done - 1))) rest in
+    grown
+    ∙ ap (λ front. front ++ known.blake2b-last.result) held.3
+    ∙ ap (λ back. halves message count done ++ back) last
+    ∙ sym
+        (long message count done known.if-count-le64.is (omega only (held.0, held.2)) (omega only (held.0, test)))

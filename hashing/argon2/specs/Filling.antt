@@ -134,3 +134,9 @@ abbrev pub IsFor : (cost : Cost) (segment count : ℕ) → Type 0
 IsFor cost segment count =
     (1 ≤ cost.lanes) × (cost.lanes < 2 ^ 24) × (cost.memory < 2 ^ 32) × (cost.passes < 2 ^ 32) × (2 ≤ segment)
     × (segment ≡ segment_of cost) × (count ≡ blocks_of cost)
+
+-- A block that is computed: not one of the first two of its lane in the first pass.
+abbrev pub IsComputed : (here : filling-Place) (segment lanes : ℕ) → Type 0
+IsComputed here segment lanes =
+    (here.slice < 4) × (here.lane < lanes) × (here.index < segment) × (first_index here.pass here.slice ≤ here.index)
+    × (2 ≤ segment) × (lanes * (4 * segment) < 2 ^ 32)

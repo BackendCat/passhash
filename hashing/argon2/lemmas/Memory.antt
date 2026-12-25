@@ -1,0 +1,145 @@
+-- The recursive definitions of the filling and of the tag, one step at a time.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.argon2.specs.Compression use at, xor
+from Rattle.argon2.specs.Filling use
+    address_block, block_at, blocks_of, fill_segment, first_index, indices, lanes, next_block, passes, segment_of,
+    slices
+from Rattle.argon2.specs.LongHash use chain, halves
+from Rattle.argon2.specs.Tag use first_block, first_blocks, last_blocks
+from Rattle.argon2.types use Cost, Kind, filling-Place
+from Rattle.blake2b.specs use blake2b
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Numbers.Bits use little_endian
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, replicate, set, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub block_here : (memory : List (List ℕ)) (i : ℕ) (block : List ℕ)
+    → get_elem? memory i ≡ some block → block_at memory i ≡ block
+block_here memory i block is_block = grind (get_elem?-eq-get_or, elements)
+
+pub word_here : (words : List ℕ) (i word : ℕ) → get_elem? words i ≡ some word → at words i ≡ word
+word_here words i word is_word = grind (get_elem?-eq-get_or, elements)
+
+-- ---- Filling
+
+-- The addresses are the same for all indices of the same 128.
+pub same_addresses : (kind : Kind) (cost : Cost) (pass slice lane i j : ℕ)
+    → i / 128 ≡ j / 128
+    → address_block kind cost (record { pass = pass; slice = slice; lane = lane; index = i })
+      ≡ address_block kind cost (record { pass = pass; slice = slice; lane = lane; index = j })
+unfolding address_block
+same_addresses kind cost pass slice lane i j same = rw same refl
+
+pub indices-start : (kind : Kind) (cost : Cost) (pass slice lane : ℕ) (memory : List (List ℕ)) (count : ℕ)
+    → count ≡ 0 → indices kind cost pass slice lane memory count ≡ memory
+unfolding indices
+indices-start kind cost pass slice lane memory count none = rw none refl
+
+pub indices-next : (kind : Kind) (cost : Cost) (pass slice lane : ℕ) (memory : List (List ℕ)) (first index : ℕ)
+    → first ≡ first_index pass slice
+    → first ≤ index
+    → indices kind cost pass slice lane memory (index + 1 - first)
+      ≡ next_block kind cost (record { pass = pass; slice = slice; lane = lane; index = index })
+          (indices kind cost pass slice lane memory (index - first))
+unfolding indices
+indices-next kind cost pass slice lane memory first index is_first started =
+    let next : index + 1 - first ≡ suc (index - first) = omega in
+    let same : first_index pass slice + (index - first) ≡ index = ap (λ n. n + (index - first)) (sym is_first) ∙ omega in
+    let before = indices kind cost pass slice lane memory (index - first) in
+    ap (indices kind cost pass slice lane memory) next
+    ∙ ap (λ i. next_block kind cost (record { pass = pass; slice = slice; lane = lane; index = i }) before) same
+
+pub lanes-zero : (kind : Kind) (cost : Cost) (pass slice : ℕ) (memory : List (List ℕ))
+    → lanes kind cost pass slice memory 0 ≡ memory
+unfolding lanes
+lanes-zero kind cost pass slice memory = refl
+
+pub lanes-next : (kind : Kind) (cost : Cost) (pass slice : ℕ) (memory : List (List ℕ)) (lane : ℕ)
+    → lanes kind cost pass slice memory (lane + 1)
+      ≡ fill_segment kind cost pass slice lane (lanes kind cost pass slice memory lane)
+unfolding lanes
+lanes-next kind cost pass slice memory lane =
+    let next : lane + 1 ≡ suc lane = omega in ap (lanes kind cost pass slice memory) next
+
+pub slices-zero : (kind : Kind) (cost : Cost) (pass : ℕ) (memory : List (List ℕ))
+    → slices kind cost pass memory 0 ≡ memory
+unfolding slices
+slices-zero kind cost pass memory = refl
+
+pub slices-next : (kind : Kind) (cost : Cost) (pass : ℕ) (memory : List (List ℕ)) (slice : ℕ)
+    → slices kind cost pass memory (slice + 1)
+      ≡ lanes kind cost pass slice (slices kind cost pass memory slice) cost.lanes
+unfolding slices
+slices-next kind cost pass memory slice =
+    let next : slice + 1 ≡ suc slice = omega in ap (slices kind cost pass memory) next
+
+pub passes-zero : (kind : Kind) (cost : Cost) (memory : List (List ℕ)) → passes kind cost memory 0 ≡ memory
+unfolding passes
+passes-zero kind cost memory = refl
+
+pub passes-next : (kind : Kind) (cost : Cost) (memory : List (List ℕ)) (pass : ℕ)
+    → passes kind cost memory (pass + 1) ≡ slices kind cost pass (passes kind cost memory pass) 4
+unfolding passes
+passes-next kind cost memory pass =
+    let next : pass + 1 ≡ suc pass = omega in ap (passes kind cost memory) next
+
+-- ---- The hash of any length
+
+pub chain-zero : (message : List ℕ) (count : ℕ) → chain message count 0 ≡ blake2b (little_endian 4 count ++ message) 64
+unfolding chain
+chain-zero message count = refl
+
+pub chain-next : (message : List ℕ) (count i : ℕ) → chain message count (i + 1) ≡ blake2b (chain message count i) 64
+unfolding chain
+chain-next message count i = let next : i + 1 ≡ suc i = omega in ap (chain message count) next
+
+pub halves-zero : (message : List ℕ) (count : ℕ) → halves message count 0 ≡ []
+unfolding halves
+halves-zero message count = refl
+
+pub halves-next : (message : List ℕ) (count i : ℕ)
+    → halves message count (i + 1) ≡ halves message count i ++ take 32 (chain message count i)
+unfolding halves
+halves-next message count i = let next : i + 1 ≡ suc i = omega in ap (halves message count) next
+
+-- ---- The tag
+
+-- Numbers as the first hash takes them, one after another.
+abbrev pub numbers : List ℕ → List ℕ
+numbers [] = []
+numbers (number ∷ rest) = little_endian 4 number ++ numbers rest
+
+pub first_blocks-zero : (seed : List ℕ) (cost : Cost)
+    → first_blocks seed cost 0 ≡ replicate (blocks_of cost) (replicate 128 0)
+unfolding first_blocks
+first_blocks-zero seed cost = refl
+
+pub first_blocks-next : (seed : List ℕ) (cost : Cost) (lane : ℕ)
+    → first_blocks seed cost (lane + 1)
+      ≡ set (set (first_blocks seed cost lane) (lane * (4 * segment_of cost)) (first_block seed 0 lane))
+          (lane * (4 * segment_of cost) + 1) (first_block seed 1 lane)
+unfolding first_blocks
+first_blocks-next seed cost lane = let next : lane + 1 ≡ suc lane = omega in ap (first_blocks seed cost) next
+
+pub last_blocks-zero : (memory : List (List ℕ)) (cost : Cost)
+    → last_blocks memory cost 0 ≡ block_at memory (4 * segment_of cost - 1)
+unfolding last_blocks
+last_blocks-zero memory cost = refl
+
+pub last_blocks-next : (memory : List (List ℕ)) (cost : Cost) (lane : ℕ)
+    → 1 ≤ lane
+    → last_blocks memory cost lane
+      ≡ xor (last_blocks memory cost (lane - 1))
+          (block_at memory (lane * (4 * segment_of cost) + (4 * segment_of cost - 1)))
+unfolding last_blocks
+last_blocks-next memory cost lane later =
+    let next : lane ≡ suc (lane - 1) = omega in
+    ap (last_blocks memory cost) next
+    ∙ ap
+        (λ n.
+          xor (last_blocks memory cost (lane - 1))
+            (block_at memory (n * (4 * segment_of cost) + (4 * segment_of cost - 1))))
+        (sym next)

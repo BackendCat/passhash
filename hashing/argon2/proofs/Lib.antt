@@ -2,8 +2,14 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use with_elements
 from Rattle.argon2.specs.Lemmas.Blocks use columns-zero, rows-zero
+from Rattle.argon2.specs.Lemmas.Memory use
+    chain-zero, first_blocks-zero, halves-zero, lanes-zero, last_blocks-zero, passes-zero, slices-zero
 from std.List use append-nil, append_assoc
 
 pub mod Compression
+pub mod Filling
+pub mod LongHash
+pub mod Tag
 
-pub ruleset default_tactic = (with_elements, append-nil, append_assoc, columns-zero, rows-zero)
+pub ruleset default_tactic = (with_elements, append-nil, append_assoc, columns-zero, rows-zero, chain-zero,
+    first_blocks-zero, halves-zero, lanes-zero, last_blocks-zero, passes-zero, slices-zero)
