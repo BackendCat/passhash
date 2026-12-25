@@ -344,25 +344,33 @@ scrypt-ro_mix-loop-mixed-2-preserved known =
     let so_far = known.loop-mixed-2.invariant in
     let read : known.deref-3.result.now ≡ x = known.deref-3.ensures.value in
     let left : known.deref_mut-2.result.old ≡ x = known.deref_mut-2.ensures.before in
-    let input : known.deref-5.result.now ≡ known.deref_mut-2.result.new =
-      known.deref-5.ensures.value ∙ sym known.deref_mut-2.ensures.after in
+    let input : known.deref-6.result.now ≡ known.deref_mut-2.result.new =
+      known.deref-6.ensures.value ∙ sym known.deref_mut-2.ensures.after in
     let power = known.requires.n.1 in
-    let fits : power.0 ≤ 32 =
-      let order : (power.0 ≤ 32) ⊎ (33 ≤ power.0) = omega in
+    let fits : power.0 ≤ 64 =
+      let order : (power.0 ≤ 64) ⊎ (65 ≤ power.0) = omega in
       elim order [
         | inl fits ↦ fits
         | inr large ↦
-            let more : 2 ^ 33 ≤ 2 ^ power.0 = pow-le-pow_right omega large in
+            let more : 2 ^ 65 ≤ 2 ^ power.0 = pow-le-pow_right omega large in
             let width : 32 ≤ length known.args.block.now =
               omega (known.requires.block.0.1, known.requires.block.0.2) in
             absurd
               (omega (more, power.1, known.requires.block.1, mul-le-mul_right known.args.n width))
       ] in
+    let second = known.element-value-2.value in
+    let shifted : second * 2 ^ 32 % address_space known.target ≡ second * 2 ^ 32 =
+      rw known.wide_words.address_space (grind only known.ranges-value-2.value) in
+    let is_second : get_elem? x (length x - 16 + 1) ≡ some second =
+      let at : length x - 16 + 1 ≡ known.len-width.result - 15 =
+        omega (so_far.1, known.requires.block.0.1, known.requires.block.0.2, known.len-width.ensures.value) in
+      rw at (ap (λ words. get_elem? words (known.len-width.result - 15)) (sym known.deref-4.ensures.value) ∙ known.element-value-2.is) in
     let place : known.j.result ≡ integerify x % known.args.n =
       known.j.is
-      ∙ rw power.1 (
-          integerify-low x power.0 known.element-value.value fits known.ranges-value.value
-            (rw (so_far.1, ← read) known.element-value.is)) in
+      ∙ rw (power.1, shifted) (
+          integerify-low x power.0 known.element-value.value second fits
+            known.ranges-value.value known.ranges-value-2.value
+            (rw (so_far.1, ← read) known.element-value.is) is_second) in
     let inside : known.j.result < known.args.n =
       omega (place, mod-lt (integerify x) {m = known.args.n} (omega known.requires.n.0)) in
     let picked : known.index.result.now ≡ table known.args.block.now known.j.result =
@@ -371,7 +379,7 @@ scrypt-ro_mix-loop-mixed-2-preserved known =
             (λ words.
               drop (known.len-width.result * known.j.result)
                 (take (known.len-width.result * (known.j.result + 1)) words))
-            known.deref-4.ensures.value
+            known.deref-5.ensures.value
         ∙ between-part known.len-width.result known.j.result known.loop-mixed.table)
       ∙ known.loop-mixed.invariant.4 known.j.result
           (omega (inside, known.loop-mixed.is-between, known.loop-mixed-test.is)) in

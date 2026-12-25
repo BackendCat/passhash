@@ -1,10 +1,10 @@
--- What `hash`, `verify` and `needs_rehash` promise.
+-- What `hash`, `verify`, `needs_rehash` and their kin promise.
 
 from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
 from Rattle.argon2.specs use argon2
 from Rattle.argon2.types use Id
 from Rattle.kdf.specs.Scrypt use scrypt
-from Rattle.passhash.specs.Cost use is_affordable, is_at_least
+from Rattle.passhash.specs.Cost use is_affordable, is_at_least, is_within
 from Rattle.passhash.specs.Text use Reads
 from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
 from Rattle.passhash.types use
@@ -54,12 +54,17 @@ IsNewHash password algorithm (Ok text) =
 IsNewHash password algorithm (Err _) =
     (salt : List ℕ) × (count : ℤ) × Drawn salt count × (count ≢ pos 16)
 
--- What `verify` answers to a text that stands for `it`.
-abbrev pub verdict : (password : List ℕ) (it : stored-Stored) → Result Bool Unreadable
-verdict password it =
-    cond (is_affordable it.algorithm)
+-- What `verify_within` answers to a text that stands for `it`.
+abbrev pub verdict_within :
+    (password : List ℕ) (it : stored-Stored) (memory_limit work_limit : ℕ) → Result Bool Unreadable
+verdict_within password it memory_limit work_limit =
+    cond (is_within it.algorithm memory_limit work_limit)
       (Ok (is_same (computed password it.salt it.algorithm (length it.hash)) it.hash))
       (Err TooCostly)
+
+-- What `verify` answers: the same, within 2^30 bytes of memory and 2^32 of work.
+abbrev pub verdict : (password : List ℕ) (it : stored-Stored) → Result Bool Unreadable
+verdict password it = verdict_within password it (2 ^ 30) (2 ^ 32)
 
 -- `verify` computes the text's hash, and none of its numbers and lengths is below these.
 abbrev pub Reaches : (text : List ℕ) (least : cost-Algorithm) → Type 0

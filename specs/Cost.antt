@@ -18,14 +18,22 @@ is_valid (Argon2id memory passes lanes) =
 is_valid (Scrypt log_n r p) =
     leb 1 log_n && ltb log_n 64 && leb 1 r && ltb r (2 ^ 32) && leb 1 p && ltb p (2 ^ 32) && ltb (4 * r * p) (2 ^ 32)
 
--- At most 2^30 bytes of memory, and at most 2^32 bytes to be mixed. Argon2id takes blocks of 1024 bytes and mixes each once
--- in a pass. scrypt's blocks have 128 r bytes. It holds a table of N, the p before the mixing, the p after it, and two more.
--- It mixes 2 N for each of the p, and hashing one with PBKDF2 counts as 32.
+-- The two costs of a hash, in bytes: the memory of all its blocks, and the work, which is what it mixes. Argon2id takes blocks
+-- of 1024 bytes and mixes each once in a pass. scrypt's blocks have 128 r bytes. It holds a table of N, the p before the
+-- mixing, the p after it, and two more. It mixes 2 N for each of the p, and hashing one with PBKDF2 counts as 32.
+abbrev pub memory_of : cost-Algorithm → ℕ
+memory_of (Argon2id memory passes lanes) = 1024 * memory
+memory_of (Scrypt log_n r p) = 128 * r * (2 ^ log_n + 2 * p + 2)
+
+abbrev pub work_of : cost-Algorithm → ℕ
+work_of (Argon2id memory passes lanes) = 1024 * memory * passes
+work_of (Scrypt log_n r p) = 128 * r * p * (2 * 2 ^ log_n + 32)
+
+abbrev pub is_within : (it : cost-Algorithm) (memory_limit work_limit : ℕ) → Bool
+is_within it memory_limit work_limit = leb (memory_of it) memory_limit && leb (work_of it) work_limit
+
 abbrev pub is_affordable : cost-Algorithm → Bool
-is_affordable (Argon2id memory passes lanes) =
-    leb (1024 * memory) (2 ^ 30) && leb (1024 * memory * passes) (2 ^ 32)
-is_affordable (Scrypt log_n r p) =
-    leb (128 * r * (2 ^ log_n + 2 * p + 2)) (2 ^ 30) && leb (128 * r * p * (2 * 2 ^ log_n + 32)) (2 ^ 32)
+is_affordable it = is_within it (2 ^ 30) (2 ^ 32)
 
 -- OWASP Password Storage Cheat Sheet, as of December 2026.
 abbrev pub recommended : cost-Algorithm

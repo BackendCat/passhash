@@ -1,6 +1,6 @@
-//! What a hash costs to compute, and the most that this crate spends on one.
+//! What a hash costs to compute, and the most that this crate spends on one unless it is told otherwise.
 
-/// The most bytes of memory that the blocks of one hash may take together.
+/// The most bytes of memory that the blocks of one hash may take together, for all calls but `verify_within`.
 ///
 /// A few KiB more go to short buffers, and Argon2id makes one copy of the password.
 pub const MEMORY_LIMIT: u64 = 1 << 30;
@@ -34,28 +34,42 @@ impl Algorithm {
         }
     }
 
+    /// How many bytes all blocks of a hash take together.
+    pub(crate) fn memory(self) -> u128
+        requires { specs.is_valid self ≡ true }
+        ensures { result ≡ specs.memory_of self }
+    {
+        match self {
+            Algorithm::Argon2id { memory, .. } => 1024 * memory as u128,
+            // Behind the table there are the blocks before and after the mixing, and two that are mixed.
+            Algorithm::Scrypt { log_n, r, p } => 128 * r as u128 * ((1u128 << log_n) + 2 * p as u128 + 2),
+        }
+    }
+
+    /// How many bytes a hash mixes.
+    pub(crate) fn work(self) -> u128
+        requires { specs.is_valid self ≡ true }
+        ensures { result ≡ specs.work_of self }
+    {
+        match self {
+            Algorithm::Argon2id { memory, passes, .. } => 1024 * memory as u128 * passes as u128,
+            // PBKDF2 takes about as long for a block as sixteen of its 2 N turns do.
+            Algorithm::Scrypt { log_n, r, p } => 128 * r as u128 * p as u128 * (2 * (1u128 << log_n) + 32),
+        }
+    }
+
+    pub(crate) fn is_within(self, memory_limit: u64, work_limit: u64) -> bool
+        requires { specs.is_valid self ≡ true }
+        ensures { result ≡ specs.is_within self memory_limit work_limit }
+    {
+        self.memory() <= memory_limit as u128 && self.work() <= work_limit as u128
+    }
+
     pub(crate) fn is_affordable(self) -> bool
         requires { specs.is_valid self ≡ true }
         ensures { result ≡ specs.is_affordable self }
     {
-        let (memory_limit, work_limit) = (MEMORY_LIMIT as u128, WORK_LIMIT as u128);
-        match self {
-            Algorithm::Argon2id { memory, passes, .. } => {
-                let bytes = 1024 * memory as u128;
-                bytes <= memory_limit && bytes * passes as u128 <= work_limit
-            }
-            Algorithm::Scrypt { log_n, r, p } => {
-                // Above this the memory passes its limit in any case, and below it the products fit their words.
-                if log_n >= 24 {
-                    return false;
-                }
-
-                let (n, r, p) = (1u128 << log_n, r as u128, p as u128);
-                // Behind the table there are the blocks before and after the mixing, and two that are mixed.
-                // PBKDF2 takes about as long for a block as sixteen of its 2 N turns do.
-                128 * r * (n + 2 * p + 2) <= memory_limit && 256 * r * p * (n + 16) <= work_limit
-            }
-        }
+        self.is_within(MEMORY_LIMIT, WORK_LIMIT)
     }
 
     /// Whether it is the same algorithm and no number is below `other`'s.

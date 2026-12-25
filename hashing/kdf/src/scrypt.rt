@@ -20,7 +20,8 @@ use std::mem::swap;
 /// The heap holds at most `128 * r * (n + 2 * p + 2) + 32` bytes at once, besides the salt or the key. Aborts without them.
 pub fn scrypt(password: &[u8], salt: &[u8], n: usize, r: usize, p: usize, count: usize) -> Vec<u8>
     requires count { count ≤ (2 ^ 32 - 1) * 32 }
-    requires valid { (1 < n) × (1 ≤ r) × (1 ≤ p) × (128 * r * (n + p) ≤ 2 ^ 30) }
+    requires valid { (1 < n) × (1 ≤ r) × (1 ≤ p) × (4 * r * p < 2 ^ 32) }
+    requires memory { 128 * r * (n + p) < 2 ^ 64 }
     requires power { specs.scrypt.IsPowerOfTwo n }
     ensures value { result ≡ specs.scrypt.scrypt password.now salt.now n r p count }
     ensures length { length result ≡ count }
@@ -43,7 +44,7 @@ pub fn scrypt(password: &[u8], salt: &[u8], n: usize, r: usize, p: usize, count:
 
 fn ro_mix(block: &[u32], n: usize) -> Vec<u32>
     requires n { (1 < n) × specs.scrypt.IsPowerOfTwo n }
-    requires block { ((r : ℕ) × (1 ≤ r) × (length block.now ≡ 32 * r)) × (length block.now * n ≤ 2 ^ 28) }
+    requires block { ((r : ℕ) × (1 ≤ r) × (length block.now ≡ 32 * r)) × (length block.now * n < 2 ^ 62) }
     ensures length { length result ≡ length block.now }
     ensures value { result ≡ specs.scrypt.ro_mix block.now n }
 {
@@ -59,7 +60,7 @@ fn ro_mix(block: &[u32], n: usize) -> Vec<u32>
     }
 
     for _ in 0..n {
-        let j = mixed[width - 16] as usize & (n - 1);
+        let j = (mixed[width - 16] as usize + ((mixed[width - 15] as usize) << 32)) & (n - 1);
         xor(&mut mixed, &table[width * j..width * (j + 1)]);
         block_mix(&mixed, &mut next);
         swap(&mut mixed, &mut next);

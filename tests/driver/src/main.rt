@@ -4,7 +4,10 @@
 use argon2::{Inputs, Kind, argon2};
 use blake2b::blake2b;
 use kdf::{hmac_sha256, pbkdf2_hmac_sha256, scrypt};
-use passhash::{Cost, NoRandomness, Unreadable, hash, hash_with, hash_with_salt, is_below, needs_rehash, verify};
+use passhash::{
+    Cost, NoRandomness, Unreadable, hash, hash_with, hash_with_salt, is_below, needs_rehash, verify,
+    verify_within,
+};
 use sha256::sha256;
 use std::io;
 
@@ -55,13 +58,10 @@ fn answer(words: &[&str]) -> String {
                 None => String::from("refused"),
             };
         }
-        ("verify", [password, stored]) => {
-            return String::from(match verify(&bytes(password), &text(stored)) {
-                Ok(true) => "yes",
-                Ok(false) => "no",
-                Err(Unreadable::Malformed) => "malformed",
-                Err(Unreadable::TooCostly) => "too costly",
-            });
+        ("verify", [password, stored]) => return verdict(verify(&bytes(password), &text(stored))),
+        ("verify_within", [memory_limit, work_limit, password, stored]) => {
+            let (memory_limit, work_limit) = (memory_limit.parse().unwrap(), work_limit.parse().unwrap());
+            return verdict(verify_within(&bytes(password), &text(stored), memory_limit, work_limit));
         }
         ("needs_rehash", [stored]) => return format!("{}", needs_rehash(&text(stored))),
         ("is_below", [algorithm, a, b, c, stored]) => {
@@ -79,6 +79,16 @@ fn new_text(made: Result<String, NoRandomness>) -> String {
         Ok(text) => text,
         Err(NoRandomness) => String::from("no randomness"),
     }
+}
+
+#[unconfined]
+fn verdict(answer: Result<bool, Unreadable>) -> String {
+    String::from(match answer {
+        Ok(true) => "yes",
+        Ok(false) => "no",
+        Err(Unreadable::Malformed) => "malformed",
+        Err(Unreadable::TooCostly) => "too costly",
+    })
 }
 
 #[unconfined]

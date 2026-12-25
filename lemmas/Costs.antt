@@ -1,49 +1,43 @@
--- The numbers of scrypt in machine words.
+-- The two costs of scrypt in machine words.
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.passhash.specs.Cost use is_affordable, is_valid
+from Rattle.passhash.specs.Cost use is_valid, memory_of
 from Rattle.passhash.types.cost-Algorithm use Scrypt
 from native.Bits use two-pow-le-two-pow
-from native.Bool use leb
 from native.Nat use le_of_lt, mul-le-mul
-from std.Bool use false, true
-from std.Path use refl, ◌≡◌
+from std.Bool use true
+from std.Path use ◌≡◌
 
-pub few_blocks : (log_n : ℕ) → log_n < 24 → (2 ^ log_n ≤ 2 ^ 23) × (1 * 2 ^ log_n % 2 ^ 128 ≡ 2 ^ log_n)
-few_blocks log_n few =
-    let small : 2 ^ log_n ≤ 2 ^ 23 = two-pow-le-two-pow log_n 23 omega in
+-- 2^log_n is below 2^64, so shifting 1 in a word of 128 bits gives it.
+pub table_fits : (log_n r p : ℕ) → is_valid (Scrypt log_n r p) ≡ true
+    → (2 ^ log_n ≤ 2 ^ 63) × (1 * 2 ^ log_n % 2 ^ 128 ≡ 2 ^ log_n)
+table_fits log_n r p valid =
+    let small : 2 ^ log_n ≤ 2 ^ 63 = two-pow-le-two-pow log_n 63 (grind only valid) in
     (small, grind only small)
 
-pub memory_fits : (n r p : ℕ) → n ≤ 2 ^ 23 → r < 2 ^ 32 → p < 2 ^ 32
-    → (128 * r * (n + 2 * p + 2) < 2 ^ 128) × (256 * r * p * (n + 16) < 2 ^ 128)
-memory_fits n r p few small_r small_p =
-    let sum : n + 2 * p + 2 ≤ 2 ^ 34 = omega in
-    let most : r * (n + 2 * p + 2) ≤ 2 ^ 32 * 2 ^ 34 = mul-le-mul (le_of_lt small_r) sum in
-    let blocks : r * p ≤ 2 ^ 32 * 2 ^ 32 = mul-le-mul (le_of_lt small_r) (le_of_lt small_p) in
-    let turns : n + 16 ≤ 2 ^ 24 = omega in
-    let work : r * p * (n + 16) ≤ 2 ^ 32 * 2 ^ 32 * 2 ^ 24 = mul-le-mul blocks turns in
-    (omega only most, omega only work)
+pub memory_fits : (n r p : ℕ) → n ≤ 2 ^ 63 → r < 2 ^ 32 → p < 2 ^ 32 → 128 * r * (n + 2 * p + 2) < 2 ^ 128
+memory_fits n r p small small_r small_p =
+    let sum : n + 2 * p + 2 ≤ 2 ^ 64 = omega in
+    let most : r * (n + 2 * p + 2) ≤ 2 ^ 32 * 2 ^ 64 = mul-le-mul (le_of_lt small_r) sum in
+    omega only most
 
--- From 2^24 blocks on, the smallest block already takes twice the limit.
-pub too_many : (log_n r p : ℕ)
-    → is_valid (Scrypt log_n r p) ≡ true
-    → 24 ≤ log_n
-    → is_affordable (Scrypt log_n r p) ≡ false
-too_many log_n r p valid many =
-    let blocks : 2 ^ 24 ≤ 2 ^ log_n = two-pow-le-two-pow 24 log_n many in
-    let some_r : 1 ≤ r = grind only valid in
-    let sum : 2 ^ 24 ≤ 2 ^ log_n + 2 * p + 2 = omega only blocks in
-    let memory : 1 * 2 ^ 24 ≤ r * (2 ^ log_n + 2 * p + 2) = mul-le-mul some_r sum in
-    let over : leb (128 * r * (2 ^ log_n + 2 * p + 2)) (2 ^ 30) ≡ false = grind only memory in
-    rw over refl
+pub work_fits : (n r p : ℕ) → n ≤ 2 ^ 63 → 4 * r * p < 2 ^ 32 → 128 * r * p * (2 * n + 32) < 2 ^ 128
+work_fits n r p small small_blocks =
+    let blocks : 4 * r * p ≤ 2 ^ 32 = le_of_lt small_blocks in
+    let turns : 2 * n + 32 ≤ 2 ^ 65 = omega in
+    let most : 4 * r * p * (2 * n + 32) ≤ 2 ^ 32 * 2 ^ 65 = mul-le-mul blocks turns in
+    omega only most
 
-pub affordable_numbers : (log_n r p words : ℕ)
+-- What scrypt itself asks for.
+pub scrypt_numbers : (log_n r p words : ℕ)
     → words ≡ 2 ^ 64
     → is_valid (Scrypt log_n r p) ≡ true
-    → is_affordable (Scrypt log_n r p) ≡ true
-    → let n = 1 * 2 ^ log_n % words in (1 < n) × (1 ≤ r) × (1 ≤ p) × (128 * r * (n + p) ≤ 2 ^ 30)
-affordable_numbers log_n r p words width valid affordable =
-    let small : 2 ^ log_n ≤ 2 ^ 63 = two-pow-le-two-pow log_n 63 (grind only valid) in
+    → memory_of (Scrypt log_n r p) < 2 ^ 64
+    → let n = 1 * 2 ^ log_n % words in
+      ((1 < n) × (1 ≤ r) × (1 ≤ p) × (4 * r * p < 2 ^ 32)) × (128 * r * (n + p) < 2 ^ 64)
+scrypt_numbers log_n r p words width valid within =
+    let small = (table_fits log_n r p valid).0 in
     let above : 2 ^ 1 ≤ 2 ^ log_n = two-pow-le-two-pow 1 log_n (grind only valid) in
     let same : 1 * 2 ^ log_n % words ≡ 2 ^ log_n = rw width (grind only small) in
-    rw same (omega only above, grind only valid, grind only valid, grind only affordable)
+    rw same
+      ((omega only above, grind only valid, grind only valid, grind only valid), omega only within)

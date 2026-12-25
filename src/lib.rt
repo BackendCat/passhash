@@ -24,7 +24,7 @@ use stored::Stored;
 pub enum Unreadable {
     /// It is no text that this crate reads: cut, changed, too long, or of another algorithm, version or spelling.
     Malformed,
-    /// It asks for more than `MEMORY_LIMIT` or `WORK_LIMIT`. Nothing was computed.
+    /// It asks for more than a limit allows. Nothing was computed.
     TooCostly,
 }
 
@@ -71,7 +71,10 @@ pub fn hash_with_salt(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
     Stored { algorithm, salt: salt.to_vec(), hash: key }.written()
 }
 
-/// Whether the password is the one that the stored text was made of.
+/// Whether the password has the stored hash, within `MEMORY_LIMIT` and `WORK_LIMIT`.
+///
+/// With Argon2id that is the password that the text was made of. scrypt takes a password and the same one with zero bytes
+/// behind it for one, up to 64 bytes in all, and a longer password and its SHA-256 for one. So it does everywhere.
 ///
 /// The time that this takes says nothing about where two hashes differ, but that is not proved.
 pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
@@ -83,8 +86,29 @@ pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
         ((it : types.stored-Stored) → ¬ specs.Reads stored.now it) → result ≡ Err types.Malformed
     }
 {
+    verify_within(password, stored, MEMORY_LIMIT, WORK_LIMIT)
+}
+
+/// `verify` with limits of your own, in bytes: lower ones for a small server, or higher ones for texts that cost more.
+///
+/// `MEMORY_LIMIT` and `WORK_LIMIT` say what the numbers count. A program that has less memory than a text asks for aborts.
+pub fn verify_within(
+    password: &[u8],
+    stored: &str,
+    memory_limit: u64,
+    work_limit: u64,
+) -> Result<bool, Unreadable>
+    requires { length password.now < 2 ^ 32 }
+    ensures verdict {
+        (it : types.stored-Stored) → specs.Reads stored.now it
+            → result ≡ specs.verdict_within password.now it memory_limit work_limit
+    }
+    ensures malformed {
+        ((it : types.stored-Stored) → ¬ specs.Reads stored.now it) → result ≡ Err types.Malformed
+    }
+{
     let Some(it) = stored::read(stored) else { return Err(Unreadable::Malformed) };
-    if !it.algorithm.is_affordable() {
+    if !it.algorithm.is_within(memory_limit, work_limit) {
         return Err(Unreadable::TooCostly);
     }
 
@@ -118,7 +142,7 @@ fn computed(password: &[u8], salt: &[u8], algorithm: Algorithm, count: usize) ->
     requires salt { length salt.now ≤ 48 }
     requires count { (4 ≤ count) × (count ≤ 64) }
     requires algorithm { specs.is_valid algorithm ≡ true }
-    requires affordable { specs.is_affordable algorithm ≡ true }
+    requires memory { specs.memory_of algorithm < 2 ^ 64 }
     ensures length { length result ≡ count }
     ensures value { result ≡ specs.computed password.now salt.now algorithm count }
 {

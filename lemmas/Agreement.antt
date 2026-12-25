@@ -1,8 +1,8 @@
 -- What follows from the promises of the calls together.
 
-from Prim.Native.Nat use ℕ
-from Rattle.passhash.specs.Calls use IsHash, computed, is_same, verdict
-from Rattle.passhash.specs.Cost use is_affordable
+from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.passhash.specs.Calls use IsHash, computed, is_same, verdict, verdict_within
+from Rattle.passhash.specs.Cost use is_affordable, is_within
 from Rattle.passhash.specs.Lemmas.Bytes use list_same, same_list
 from Rattle.passhash.specs.Text use Reads
 from Rattle.passhash.types use TooCostly, Unreadable, cost-Algorithm, stored-Stored
@@ -12,17 +12,25 @@ from std.Bool use Bool, cond, false, true
 from std.List use List
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- The password that a text was made of is accepted: `verify` answers with the verdict on whatever the text stands for.
+-- The password that a text was made of is accepted, if the limits allow the text: the answer is the verdict on whatever the
+-- text stands for.
+pub own_password_within : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ) (memory_limit work_limit : ℕ)
+    → is_within algorithm memory_limit work_limit ≡ true
+    → IsHash password salt algorithm text
+    → (it : stored-Stored) × Reads text it × (verdict_within password it memory_limit work_limit ≡ Ok true)
+own_password_within password salt algorithm text memory_limit work_limit within
+      (it, reads, same_algorithm, same_salt, is_hash, salt_length, hash_length) =
+    let again : computed password it.salt it.algorithm (length it.hash) ≡ it.hash =
+      rw (same_algorithm, same_salt, hash_length) (sym is_hash) in
+    let allowed : is_within it.algorithm memory_limit work_limit ≡ true =
+      ap (λ algorithm. is_within algorithm memory_limit work_limit) same_algorithm ∙ within in
+    (it, reads, rw (allowed, again, list_same it.hash) refl)
+
 pub own_password : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ)
     → is_affordable algorithm ≡ true
     → IsHash password salt algorithm text
     → (it : stored-Stored) × Reads text it × (verdict password it ≡ Ok true)
-own_password password salt algorithm text affordable
-      (it, reads, same_algorithm, same_salt, is_hash, salt_length, hash_length) =
-    let again : computed password it.salt it.algorithm (length it.hash) ≡ it.hash =
-      rw (same_algorithm, same_salt, hash_length) (sym is_hash) in
-    let allowed : is_affordable it.algorithm ≡ true = ap is_affordable same_algorithm ∙ affordable in
-    (it, reads, rw (allowed, again, list_same it.hash) refl)
+own_password password salt algorithm text = own_password_within password salt algorithm text (2 ^ 30) (2 ^ 32)
 
 accepted : (affordable same : Bool)
     → (let answer : Result Bool Unreadable = cond affordable (Ok same) (Err TooCostly) in answer ≡ Ok true)
@@ -31,9 +39,15 @@ accepted true same is = cc only is
 accepted false same is = absurd (cc only is)
 
 -- A password is only accepted if it has the stored hash, so another one than the right one only if both have the same hash.
+pub accepted_password_within : (password : List ℕ) (it : stored-Stored) (memory_limit work_limit : ℕ)
+    → verdict_within password it memory_limit work_limit ≡ Ok true
+    → computed password it.salt it.algorithm (length it.hash) ≡ it.hash
+accepted_password_within password it memory_limit work_limit is =
+    same_list (computed password it.salt it.algorithm (length it.hash)) it.hash
+      (accepted (is_within it.algorithm memory_limit work_limit)
+        (is_same (computed password it.salt it.algorithm (length it.hash)) it.hash) is)
+
 pub accepted_password : (password : List ℕ) (it : stored-Stored)
     → verdict password it ≡ Ok true
     → computed password it.salt it.algorithm (length it.hash) ≡ it.hash
-accepted_password password it is =
-    same_list (computed password it.salt it.algorithm (length it.hash)) it.hash
-      (accepted (is_affordable it.algorithm) (is_same (computed password it.salt it.algorithm (length it.hash)) it.hash) is)
+accepted_password password it = accepted_password_within password it (2 ^ 30) (2 ^ 32)

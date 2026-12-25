@@ -209,32 +209,38 @@ unfolding looked_up
 looked_up-next block n count =
     let next : count + 1 ≡ suc count = omega in ap (looked_up block n) next
 
--- Integerify is taken modulo a power of two that divides 2^32, so it is about the first of the last sixteen words.
+-- Integerify is taken modulo a power of two that divides 2^64, so it is about the first two of the last sixteen words.
 word_is : (word : ℕ) (rest : List ℕ)
     → word < 2 ^ 32
     → of_little_endian (little_endian 4 word ++ rest) ≡ word + 2 ^ 32 * of_little_endian rest
 word_is word rest small = omega
 
-pub integerify-low : (words : List ℕ) (exponent word : ℕ)
-    → exponent ≤ 32
-    → word < 2 ^ 32
-    → get_elem? words (length words - 16) ≡ some word
-    → bit_and word (2 ^ exponent - 1) ≡ integerify words % 2 ^ exponent
-integerify-low words exponent word fits small is_word =
-    let last = drop (length words - 16) words in
-    let starts : last ≡ word ∷ drop (length words - 16 + 1) words =
-      drop_next words (length words - 16) is_word in
-    let value : integerify words
-        ≡ word + 2 ^ 32 * of_little_endian (bytes_of (drop (length words - 16 + 1) words)) =
+pub integerify-low : (words : List ℕ) (exponent first second : ℕ)
+    → exponent ≤ 64
+    → first < 2 ^ 32
+    → second < 2 ^ 32
+    → get_elem? words (length words - 16) ≡ some first
+    → get_elem? words (length words - 16 + 1) ≡ some second
+    → bit_and (first + second * 2 ^ 32) (2 ^ exponent - 1) ≡ integerify words % 2 ^ exponent
+integerify-low words exponent first second fits small_first small_second is_first is_second =
+    let start = length words - 16 in
+    let behind = drop (start + 1 + 1) words in
+    let starts : drop start words ≡ first ∷ second ∷ behind =
+      drop_next words start is_first ∙ ap (λ rest. first ∷ rest) (drop_next words (start + 1) is_second) in
+    let tail = of_little_endian (bytes_of behind) in
+    let value : integerify words ≡ first + 2 ^ 32 * (second + 2 ^ 32 * tail) =
       ap (λ words. of_little_endian (bytes_of words)) starts
-      ∙ ap of_little_endian (bytes_of-cons word _)
-      ∙ word_is word (bytes_of (drop (length words - 16 + 1) words)) small in
-    let tail = of_little_endian (bytes_of (drop (length words - 16 + 1) words)) in
-    let split : 2 ^ 32 ≡ 2 ^ exponent * 2 ^ (32 - exponent) =
-      let parts : 32 ≡ exponent + (32 - exponent) = omega in
-      ap (λ n. 2 ^ n) parts ∙ pow-add 2 exponent (32 - exponent) in
-    let regrouped : word + 2 ^ 32 * tail ≡ 2 ^ exponent * (2 ^ (32 - exponent) * tail) + word =
-      ap (λ n. word + n * tail) split ∙ omega in
-    bit_and-two-pow-sub-one exponent word
-    ∙ sym (mul-add-mod_self_left (2 ^ exponent) (2 ^ (32 - exponent) * tail) word)
-    ∙ ap (λ n. n % 2 ^ exponent) (sym regrouped ∙ sym value)
+      ∙ ap of_little_endian (bytes_of-cons first _)
+      ∙ word_is first (bytes_of (second ∷ behind)) small_first
+      ∙ ap (λ rest. first + 2 ^ 32 * of_little_endian rest) (bytes_of-cons second behind)
+      ∙ ap (λ rest. first + 2 ^ 32 * rest) (word_is second (bytes_of behind) small_second) in
+    let low = first + second * 2 ^ 32 in
+    let split : 2 ^ 64 ≡ 2 ^ exponent * 2 ^ (64 - exponent) =
+      let parts : 64 ≡ exponent + (64 - exponent) = omega in
+      ap (λ n. 2 ^ n) parts ∙ pow-add 2 exponent (64 - exponent) in
+    let regrouped : low + 2 ^ 64 * tail ≡ 2 ^ exponent * (2 ^ (64 - exponent) * tail) + low =
+      ap (λ n. low + n * tail) split ∙ omega in
+    let whole : integerify words ≡ low + 2 ^ 64 * tail = value ∙ omega in
+    bit_and-two-pow-sub-one exponent low
+    ∙ sym (mul-add-mod_self_left (2 ^ exponent) (2 ^ (64 - exponent) * tail) low)
+    ∙ ap (λ n. n % 2 ^ exponent) (sym regrouped ∙ sym whole)

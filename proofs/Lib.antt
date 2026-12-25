@@ -5,26 +5,39 @@ from Rattle.core.specs.Lemmas.Auto use with_elements
 from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.passhash.crate.needs use
-    base64-from_base64-loop-rest-preserved-goal, base64-from_base64-returns-goal,
-    base64-to_base64-loop-rest-preserved-goal, base64-to_base64-returns-goal, is_same-loop-i-preserved-goal,
-    is_same-returns-goal, is_same-returns-then-len-len-goal, computed-scrypt-requires-clause-valid-goal,
-    cost-impl-Algorithm-is_affordable-overflow_add-n-goal,
-    cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal,
-    cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal,
-    cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt-goal,
-    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal,
-    cost-impl-Algorithm-is_affordable-returns-goal, hash_with_salt-returns-goal, stored-parse-returns-goal,
-    stored-read-returns-then-len-gt256-clause-complete-goal, stored-cut-returns-goal,
-    stored-cut-returns-then-text-mark-goal, stored-named_number-returns-goal,
-    stored-number-loop-digit-preserved-goal, stored-number-returns-goal
+    base64-from_base64-loop-rest-preserved-goal,
+    base64-from_base64-returns-goal,
+    base64-to_base64-loop-rest-preserved-goal,
+    base64-to_base64-returns-goal,
+    computed-scrypt-requires-clause-memory-goal,
+    computed-scrypt-requires-clause-valid-goal,
+    cost-impl-Algorithm-memory-overflow_add-result-goal,
+    cost-impl-Algorithm-memory-overflow_add-result-in-Scrypt-goal,
+    cost-impl-Algorithm-memory-overflow_mul-result-in-Scrypt-3-goal,
+    cost-impl-Algorithm-memory-returns-goal,
+    cost-impl-Algorithm-work-overflow_add-result-goal,
+    cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-3-goal,
+    cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-4-goal,
+    cost-impl-Algorithm-work-returns-goal,
+    hash_with_salt-returns-goal,
+    is_same-loop-i-preserved-goal,
+    is_same-returns-goal,
+    is_same-returns-then-len-len-goal,
+    stored-cut-returns-goal,
+    stored-cut-returns-then-text-mark-goal,
+    stored-named_number-returns-goal,
+    stored-number-loop-digit-preserved-goal,
+    stored-number-returns-goal,
+    stored-parse-returns-goal,
+    stored-read-returns-then-len-gt256-clause-complete-goal
 from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
 from Rattle.passhash.specs.Base64 use symbol, to_base64
-from Rattle.passhash.specs.Cost use is_affordable, is_valid
+from Rattle.passhash.specs.Cost use is_valid, memory_of
 from Rattle.passhash.specs.Lemmas.Base64 use
     base64_lacks, encoded, first_three, just_one, just_two, no_byte, pushed_four, pushed_three, pushed_two,
     read_group, read_none, read_one, read_two, to_base64-group, to_base64-nil, to_base64-one, to_base64-two
 from Rattle.passhash.specs.Lemmas.Bytes use all_compared, one_more, other_length
-from Rattle.passhash.specs.Lemmas.Costs use affordable_numbers, few_blocks, memory_fits, too_many
+from Rattle.passhash.specs.Lemmas.Costs use memory_fits, scrypt_numbers, table_fits, work_fits
 from Rattle.passhash.specs.Lemmas.Fields use
     argon2id_name, fields_of, from_first, from_salt, from_second, from_third, scrypt_name, version
 from Rattle.passhash.specs.Lemmas.Lengths use text_length
@@ -267,62 +280,86 @@ base64-from_base64-returns known bytes all same =
 
 -- ---- Costs
 
-pub cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24 {𝓁} :
-    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal {𝓁}
-cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24 known =
+pub cost-impl-Algorithm-memory-overflow_add-result {𝓁} :
+    cost-impl-Algorithm-memory-overflow_add-result-goal {𝓁}
+cost-impl-Algorithm-memory-overflow_add-result known =
     let it = known.in-Scrypt in
-    rw it.is (sym (too_many it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) known.if-log_n-ge24.is))
+    let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+    rw table.1 (omega only (table.0, known.ranges-p.p))
 
-pub cost-impl-Algorithm-is_affordable-overflow_add-n {𝓁} :
-    cost-impl-Algorithm-is_affordable-overflow_add-n-goal {𝓁}
-cost-impl-Algorithm-is_affordable-overflow_add-n known =
+pub cost-impl-Algorithm-memory-overflow_add-result-in-Scrypt {𝓁} :
+    cost-impl-Algorithm-memory-overflow_add-result-in-Scrypt-goal {𝓁}
+cost-impl-Algorithm-memory-overflow_add-result-in-Scrypt known =
     let it = known.in-Scrypt in
-    let few = few_blocks it.log_n known.if-log_n-ge24.is in
-    rw few.1 (omega only (few.0, known.ranges-p.p))
+    let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+    rw table.1 (omega only (table.0, known.ranges-p.p))
 
-pub cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt {𝓁} :
-    cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt-goal {𝓁}
-cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt known =
+pub cost-impl-Algorithm-memory-overflow_mul-result-in-Scrypt-3 {𝓁} :
+    cost-impl-Algorithm-memory-overflow_mul-result-in-Scrypt-3-goal {𝓁}
+cost-impl-Algorithm-memory-overflow_mul-result-in-Scrypt-3 known =
     let it = known.in-Scrypt in
-    let few = few_blocks it.log_n known.if-log_n-ge24.is in
-    rw few.1 (memory_fits (2 ^ it.log_n) it.r it.p few.0 known.ranges-r.r known.ranges-p.p).0
+    let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+    rw table.1 (memory_fits (2 ^ it.log_n) it.r it.p table.0 known.ranges-r.r known.ranges-p.p)
 
-pub cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt {𝓁} :
-    cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal {𝓁}
-cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt known =
+pub cost-impl-Algorithm-memory-returns {𝓁} :
+    cost-impl-Algorithm-memory-returns-goal {𝓁}
+cost-impl-Algorithm-memory-returns known =
+    elim known.match-self.branch [
+      | inl way ↦ rw way.in-Argon2id.is way.value-is
+      | inr way ↦
+          let it = way.in-Scrypt in
+          let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+          rw (it.is, ← table.1) way.value-is
+    ]
+
+pub cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-3 {𝓁} :
+    cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-3-goal {𝓁}
+cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-3 known =
     let it = known.in-Scrypt in
-    let few = few_blocks it.log_n known.if-log_n-ge24.is in
-    rw few.1 (omega only (few.0, known.ranges-p.p))
+    let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+    rw table.1 (omega only table.0)
 
-pub cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3 {𝓁} :
-    cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal {𝓁}
-cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3 known =
+pub cost-impl-Algorithm-work-overflow_add-result {𝓁} :
+    cost-impl-Algorithm-work-overflow_add-result-goal {𝓁}
+cost-impl-Algorithm-work-overflow_add-result known =
     let it = known.in-Scrypt in
-    let few = few_blocks it.log_n known.if-log_n-ge24.is in
-    rw few.1 (memory_fits (2 ^ it.log_n) it.r it.p few.0 known.ranges-r.r known.ranges-p.p).1
+    let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+    rw table.1 (omega only table.0)
 
-pub cost-impl-Algorithm-is_affordable-returns {𝓁} : cost-impl-Algorithm-is_affordable-returns-goal {𝓁}
-cost-impl-Algorithm-is_affordable-returns known = elim known.match-self.branch [
-  | inl way ↦ rw way.in-Argon2id.is (grind)
-  | inr way ↦
-      let it = way.in-Scrypt in
-      let few = few_blocks it.log_n way.if-log_n-ge24.is in
-      way.value-is ∙ rw it.is (
-        elim way.after-if-r-memory_limit.branch [
-          | inl within ↦ grind only (few.1, within.value-is, within.if-r-memory_limit.is, within.if-r-work_limit.is)
-          | inr above ↦ elim above.not-then-r-memory_limit.branch [
-              | inl over ↦ grind only (few.1, above.value-is, over.if-r-memory_limit.is)
-              | inr over ↦ grind only (few.1, above.value-is, over.if-r-work_limit.is)
-            ]
-        ])
-]
+pub cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-4 {𝓁} :
+    cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-4-goal {𝓁}
+cost-impl-Algorithm-work-overflow_mul-result-in-Scrypt-4 known =
+    let it = known.in-Scrypt in
+    let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+    let blocks : 4 * it.r * it.p < 2 ^ 32 = grind only (sym (ap is_valid it.is) ∙ known.requires) in
+    rw table.1 (work_fits (2 ^ it.log_n) it.r it.p table.0 blocks)
 
-pub computed-scrypt-requires-clause-valid {𝓁} : computed-scrypt-requires-clause-valid-goal {𝓁}
+pub cost-impl-Algorithm-work-returns {𝓁} :
+    cost-impl-Algorithm-work-returns-goal {𝓁}
+cost-impl-Algorithm-work-returns known =
+    elim known.match-self.branch [
+      | inl way ↦ rw way.in-Argon2id.is way.value-is
+      | inr way ↦
+          let it = way.in-Scrypt in
+          let table = table_fits it.log_n it.r it.p (sym (ap is_valid it.is) ∙ known.requires) in
+          rw (it.is, ← table.1) way.value-is
+    ]
+
+pub computed-scrypt-requires-clause-valid {𝓁} :
+    computed-scrypt-requires-clause-valid-goal {𝓁}
 computed-scrypt-requires-clause-valid known =
     let it = known.in-Scrypt in
-    affordable_numbers it.log_n it.r it.p (address_space known.target) known.wide_words.address_space
+    (scrypt_numbers it.log_n it.r it.p (address_space known.target) known.wide_words.address_space
       (sym (ap is_valid it.is) ∙ known.requires.algorithm)
-      (sym (ap is_affordable it.is) ∙ known.requires.affordable)
+      (subst (λ algorithm. memory_of algorithm < 2 ^ 64) it.is known.requires.memory)).0
+
+pub computed-scrypt-requires-clause-memory {𝓁} :
+    computed-scrypt-requires-clause-memory-goal {𝓁}
+computed-scrypt-requires-clause-memory known =
+    let it = known.in-Scrypt in
+    (scrypt_numbers it.log_n it.r it.p (address_space known.target) known.wide_words.address_space
+      (sym (ap is_valid it.is) ∙ known.requires.algorithm)
+      (subst (λ algorithm. memory_of algorithm < 2 ^ 64) it.is known.requires.memory)).1
 
 -- ---- Reading
 

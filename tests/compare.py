@@ -206,9 +206,9 @@ def spent(algorithm, numbers):
     return 128 * r * (2**log_n + 2 * p + 2), 128 * r * p * (2 * 2**log_n + 32)
 
 
-def is_affordable(algorithm, numbers):
+def is_affordable(algorithm, numbers, memory_limit=MEMORY_LIMIT, work_limit=WORK_LIMIT):
     memory, work = spent(algorithm, numbers)
-    return memory <= MEMORY_LIMIT and work <= WORK_LIMIT
+    return memory <= memory_limit and work <= work_limit
 
 
 def computed(algorithm, password, salt, numbers, count):
@@ -217,12 +217,12 @@ def computed(algorithm, password, salt, numbers, count):
     return scrypt_hash(password, salt, *numbers, count)
 
 
-def verdict(password, text):
+def verdict(password, text, *limits):
     it = read(text)
     if it is None:
         return "malformed"
     algorithm, numbers, salt, key = it
-    if not is_affordable(algorithm, numbers):
+    if not is_affordable(algorithm, numbers, *limits):
         return "too costly"
     return "yes" if computed(algorithm, password, salt, numbers, len(key)) == key else "no"
 
@@ -320,6 +320,33 @@ def verify_cases():
         it = read(changed)
         if it is None or not is_affordable(*it[:2]) or spent(*it[:2])[1] < 2**26:
             yield f"verify {shown(password)} {shown(changed.encode())}", verdict(password, changed)
+
+
+def verify_within_cases():
+    """Limits at what a text takes, one below in either number, none at all, and the greatest."""
+    most = 2**64 - 1
+    for _ in range(300):
+        password = draw.randbytes(draw.randrange(1, 40))
+        text = drawn_text(password)
+        # A malformed text is that under any limits.
+        memory, work = spent(*it[:2]) if (it := read(text)) else (1, 1)
+        for limits in ((memory, work), (memory - 1, work), (memory, work - 1), (memory, most), (most, work), (most, most), (0, 0)):
+            yield f"verify_within {spaced(limits)} {shown(password)} {shown(text.encode())}", verdict(password, text, *limits)
+    # What two standards propose, and `verify` refuses: RFC 9106's first choice, and RFC 7914's example of 1 GiB.
+    for algorithm, numbers in (("argon2id", (2**21, 1, 4)), ("scrypt", (20, 8, 1))):
+        text = TEXTS[algorithm](b"a", bytes(16), *numbers)
+        yield f"verify 61 {shown(text.encode())}", "too costly"
+        yield f"verify_within {spaced(spent(algorithm, numbers))} 61 {shown(text.encode())}", "yes"
+        yield f"verify_within {spaced(spent(algorithm, numbers))} 62 {shown(text.encode())}", "no"
+    # The numbers of these don't fit 64 bits, or just do. No limit makes the call compute them.
+    for text in ODD_TEXTS:
+        it = read(text)
+        if it is None or spent(*it[:2])[1] > most:
+            yield f"verify_within {most} {most} 61 {shown(text.encode())}", verdict(b"a", text, most, most)
+        elif it and spent(*it[:2])[0] > 2**20:
+            memory, work = spent(*it[:2])
+            yield f"verify_within {memory - 1} {most} 61 {shown(text.encode())}", "too costly"
+            yield f"verify_within {most} {work - 1} 61 {shown(text.encode())}", "too costly"
 
 
 def hash_with_salt_cases():
@@ -494,6 +521,7 @@ check("scrypt", scrypt_cases())
 check("argon2", argon2_cases())
 check("argon2 with a secret", argon2_with_secret_cases())
 check("verify", verify_cases())
+check("verify_within", verify_within_cases())
 check("hash_with_salt", hash_with_salt_cases())
 check("is_below", is_below_cases())
 check("limits", limit_cases())
