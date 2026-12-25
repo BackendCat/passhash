@@ -1,0 +1,48 @@
+"""Runs examples/accounts as its README session does, and with texts that a login must not replace. Usage: tests/accounts.py PROGRAM"""
+
+import re
+import subprocess
+import sys
+
+from argon2 import PasswordHasher, Type, low_level
+
+SCRYPT = "$scrypt$ln=14,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs"
+BY_HASH = re.compile(r"\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}")
+WRONG = "wrong name or password"
+# The usual text of a Go program: more memory and more work than `hash` spends.
+dearer = low_level.hash_secret(b"gopher", bytes(16), 1, 65536, 4, 32, Type.ID).decode()
+
+# Each line, and the answer to it. None stands for a text of `hash`.
+session = [
+    ("register ann two words", "registered"),
+    ("register ann again", "this name is taken"),
+    ("login ann two words", "welcome"),
+    ("login ann two word", WRONG),
+    ("login eve two words", WRONG),
+    ("show ann", None),
+    (f"import bob {SCRYPT}", "imported"),
+    ("login bob wrong", WRONG),
+    ("show bob", SCRYPT),
+    ("login bob letters from home", "welcome"),
+    ("show bob", None),
+    ("login bob letters from home", "welcome"),
+    (f"import gil {dearer}", "imported"),
+    ("login gil gopher", "welcome"),
+    ("show gil", dearer),
+    ("import dan $argon2id$v=19$m=19456,t=2,p=1$cut", "imported"),
+    ("login dan anything", WRONG),
+    ("register long " + "a" * 1025, "no hash was made"),
+    ("login ann", "something is missing"),
+]
+run = subprocess.run([sys.argv[1]], input="".join(line + "\n" for line, _ in session), capture_output=True, text=True, check=True)
+answers = run.stdout.splitlines()
+if len(answers) != len(session):
+    sys.exit(f"{len(answers)} answers to {len(session)} lines")
+for (line, wanted), found in zip(session, answers, strict=True):
+    if found != wanted if wanted else not BY_HASH.fullmatch(found):
+        sys.exit(f"accounts: {line[:100]}\n  wanted {wanted or 'a text of hash'}\n  found  {found}")
+for place, password in ((5, "two words"), (10, "letters from home")):
+    PasswordHasher().verify(answers[place], password)
+if run.stderr != "a stored text gives no answer: Malformed\n":
+    sys.exit(f"accounts: on the standard error stands\n{run.stderr}")
+print(f"accounts: {len(session)} answers are as they should be")
