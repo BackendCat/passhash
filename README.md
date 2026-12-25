@@ -55,7 +55,16 @@ pub fn log_in(stored: &mut String, password: &str) -> bool {
 
 A password is bytes, here the UTF-8 of a string. A login has to encode it as the registration did.
 
-The program around it can import an account with a scrypt hash from another program. The first login renews the hash. Lines with `>` are typed:
+The compiler asks for a proof that a password is shorter than 4 GiB. The check against `LONGEST` gives it, if your program also has this `proofs/Lib.antt`:
+
+<!-- example: examples/accounts/proofs/Lib.antt 1-3 -->
+```antt
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+```
+
+The program around it can import a scrypt hash from another program, and the first login renews it. Lines with `>` are typed:
 
 ```text
 > import bob $scrypt$ln=14,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs
@@ -103,7 +112,6 @@ If you want more than the recommended cost, use `hash_with` and `is_below` toget
 
 The recommended cost is the least that the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) named in December 2026: 19 MiB, two passes, one lane.
 
-`password` is a `&[u8]`, and the compiler asks for a proof that it is shorter than 4 GiB. A check of the length, as above, is enough. It also keeps a visitor from sending gigabytes to be hashed.
 
 ## Texts that it reads
 
@@ -136,7 +144,7 @@ In a build with proofs, AnTT checks these theorems, without axioms or gaps. A ca
 ## What is not proved
 
 - **That the definitions are the standards.** They are written out in `specs/` here and in each part of `hashing/`, for you to read beside the RFCs. The code gives the results of the RFCs' own examples, except for the one of scrypt that takes over 1 GiB, and agrees with other implementations on thousands of random inputs.
-- **That the salt is random.** That is up to the system. Right after a boot, `getrandom` may wait.
+- **That the salt is random.** That is up to the system.
 - **Time.** `verify` compares every byte wherever the first difference is, but no theorem says so, nor how long anything takes. The Base64 code looks up a table by the bytes of salt and hash.
 - **Which memory is read.** It depends on the password in Argon2id after the first half of the first pass, and in scrypt in the second half of each lane. Both are designed so.
 - **What stays in memory.** Nothing is wiped, so parts of the password and the hash may remain after a call.
