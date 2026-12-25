@@ -1,11 +1,14 @@
-//! Accounts with passwords. Reads lines from standard input, and keeps the accounts in memory:
+//! Accounts with passwords, to try the calls in a terminal. Reads lines from standard input, and keeps the accounts in
+//! memory:
 //!
 //!     register NAME PASSWORD
 //!     import NAME STORED_TEXT
 //!     login NAME PASSWORD
 //!     show NAME
 //!
-//! `import` takes a text that another program made, perhaps at a lower cost. The next login that succeeds replaces it.
+//! `import` takes a text that another program made. If it is below today's cost, the next login that succeeds replaces it.
+//! In a server, only its operator can `import` and `show`. The reason why a stored text gives no answer goes to standard
+//! error, and the user only learns that the login failed.
 
 #![targets("x86_64-linux")]
 
@@ -13,7 +16,7 @@ use passhash::{hash, needs_rehash, verify};
 use std::collections::HashMap;
 use std::io;
 
-/// Longer passwords only cost time.
+/// The most bytes of a password. Without a limit, a visitor can send gigabytes to be hashed.
 const LONGEST: usize = 1024;
 
 #[unconfined]
@@ -25,7 +28,12 @@ fn main() -> u8 {
         // A password may have spaces.
         let mut words = line.splitn(3, ' ');
         let (command, name) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
-        println!("{}", answer(&mut accounts, command, name, words.next().unwrap_or("")));
+        let rest = words.next().unwrap_or("");
+        if name.is_empty() || rest.is_empty() && command != "show" {
+            println!("something is missing");
+            continue;
+        }
+        println!("{}", answer(&mut accounts, command, name, rest));
     }
     0
 }
@@ -61,7 +69,10 @@ fn log_in(stored: &mut String, password: &str) -> &'static str {
     match verify(password.as_bytes(), stored) {
         Ok(true) => {}
         Ok(false) => return "wrong name or password",
-        Err(_) => return "the stored text is damaged",
+        Err(reason) => {
+            eprintln!("a stored text gives no answer: {reason:?}");
+            return "wrong name or password";
+        }
     }
 
     // Only now is the password at hand to be hashed again.
