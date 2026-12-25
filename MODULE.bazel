@@ -1,6 +1,9 @@
 """Stores passwords as one text and checks them, in Rattle."""
 
-module(name = "passhash")
+module(
+    name = "passhash",
+    version = "0.1.0",
+)
 
 bazel_dep(name = "rattle")
 local_path_override(
