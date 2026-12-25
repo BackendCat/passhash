@@ -1,0 +1,53 @@
+-- The compression function one step at a time.
+
+from Prim.Native.Nat use bit_and, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.argon2.specs.Compression use columns, permute, rows, xor
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, written_next
+from native.Bits use bit_and-two-pow-sub-one
+from native.List use drop, drop-set_of_lt, drop_of_length-le, get_elem?, length, set, take, take_of_length-le
+from std.List use List, [], append-nil, append_assoc, zip_with, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub rows-zero : (block : List ℕ) → rows block 0 ≡ block
+unfolding rows
+rows-zero block = refl
+
+pub rows-next : (block : List ℕ) (k : ℕ) → rows block (k + 1) ≡ permute (16 * k) 2 (rows block k)
+unfolding rows
+rows-next block k = let next : k + 1 ≡ suc k = omega in ap (rows block) next
+
+pub columns-zero : (block : List ℕ) → columns block 0 ≡ block
+unfolding columns
+columns-zero block = refl
+
+pub columns-next : (block : List ℕ) (k : ℕ) → columns block (k + 1) ≡ permute (2 * k) 16 (columns block k)
+unfolding columns
+columns-next block k = let next : k + 1 ≡ suc k = omega in ap (columns block) next
+
+pub low_half : (word : ℕ) → bit_and word 0xffff_ffff ≡ word % 2 ^ 32
+low_half word = bit_and-two-pow-sub-one 32 word
+
+-- ---- Combining two blocks in place: the words from `i` on are still to be done.
+
+abbrev pub half_done : (mixed right : List ℕ) (i : ℕ) → List ℕ
+half_done mixed right i = take i mixed ++ xor (drop i mixed) (drop i right)
+
+pub xor-step : (mixed right : List ℕ) (i x y : ℕ)
+    → get_elem? mixed i ≡ some x
+    → get_elem? right i ≡ some y
+    → half_done (set mixed i (bit_xor x y)) right (i + 1) ≡ half_done mixed right i
+unfolding zip_with
+xor-step mixed right i x y is_x is_y =
+    let word = bit_xor x y in
+    let rest = xor (drop (i + 1) mixed) (drop (i + 1) right) in
+    let split : xor (drop i mixed) (drop i right) ≡ word ∷ rest =
+      rw (drop_next mixed i is_x, drop_next right i is_y) refl in
+    rw (written_next mixed i word (at_bound mixed i is_x), drop-set_of_lt (i + 1) mixed i word omega)
+      (append_assoc (take i mixed) [ word ] rest)
+    ∙ ap (λ rest. take i mixed ++ rest) (sym split)
+
+pub xor-end : (mixed right : List ℕ) (i : ℕ) → length mixed ≤ i → half_done mixed right i ≡ mixed
+unfolding zip_with
+xor-end mixed right i ended =
+    rw (take_of_length-le mixed ended, drop_of_length-le mixed ended) (append-nil mixed)

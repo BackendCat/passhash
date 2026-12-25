@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.argon2.crate.given use compression-compress-given, compression-xor-given
+from Rattle.argon2.specs.Compression use columns, rows, xor
+from Rattle.argon2.specs.Lemmas.Blocks use half_done
+from std.Path use ◌≡◌
+
+abbrev pub compression-compress {𝓁} : compression-compress-given {𝓁, _}
+compression-compress = record {
+  loop-k = λ now. now.z ≡ rows now.r now.k;
+  loop-k-2 = λ now. now.z ≡ columns (rows now.r 8) now.k;
+}
+
+abbrev pub compression-xor {𝓁} : compression-xor-given {𝓁, _}
+compression-xor = record {
+  loop-i = λ now. half_done now.mixed now.right.now now.i ≡ xor now.left.now now.right.now;
+}

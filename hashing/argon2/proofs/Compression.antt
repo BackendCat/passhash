@@ -1,0 +1,63 @@
+-- The compression function.
+from RattleGenerated.Prelude use ThisTarget
+mod Compression ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use bit_and, bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.argon2.crate.needs use
+    compression-compress-loop-k-2-preserved-goal, compression-compress-loop-k-preserved-goal,
+    compression-compress-returns-goal, compression-permute-returns-goal, compression-sum-returns-goal,
+    compression-xor-loop-i-preserved-goal, compression-xor-returns-goal
+from Rattle.argon2.specs.Compression use columns, compress, permute, rows, xor
+from Rattle.argon2.specs.Lemmas.Blocks use columns-next, low_half, rows-next, xor-end, xor-step
+from RattleLanguage.Target use address_space
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub compression-sum-returns {𝓁} : compression-sum-returns-goal {𝓁}
+compression-sum-returns known =
+    grind only (low_half known.args.a, low_half known.args.b, known.wrapping_add.ensures.value,
+      known.wrapping_mul.ensures.value, known.wrapping_add-2.ensures.value)
+
+pub compression-permute-returns {𝓁} : compression-permute-returns-goal {𝓁}
+unfolding permute
+compression-permute-returns known =
+    known.mix-8.ensures.value
+    ∙ rw (known.mix-7.ensures.value, known.mix-6.ensures.value, known.mix-5.ensures.value,
+          known.mix-4.ensures.value, known.mix-3.ensures.value, known.mix-2.ensures.value,
+          known.mix.ensures.value, known.place-v0.ensures.value, known.place-v1.ensures.value, known.place-v2.ensures.value, known.place-v3.ensures.value, known.place-v4.ensures.value, known.place-v5.ensures.value, known.place-v6.ensures.value, known.place-v7.ensures.value, known.place-v8.ensures.value, known.place-v9.ensures.value, known.place-v10.ensures.value, known.place-v11.ensures.value, known.place-v12.ensures.value, known.place-v13.ensures.value, known.place-v14.ensures.value, known.place-v15.ensures.value)
+        refl
+
+pub compression-compress-loop-k-preserved {𝓁} : compression-compress-loop-k-preserved-goal {𝓁}
+compression-compress-loop-k-preserved known =
+    let next : (known.loop-k.k + 1) % address_space known.target ≡ known.loop-k.k + 1 = grind in
+    known.permute.ensures.value
+    ∙ ap (permute (16 * known.loop-k.k) 2) known.loop-k.invariant
+    ∙ sym (rows-next known.xor-r.result known.loop-k.k)
+    ∙ ap (rows known.xor-r.result) (sym next)
+
+pub compression-compress-loop-k-2-preserved {𝓁} : compression-compress-loop-k-2-preserved-goal {𝓁}
+compression-compress-loop-k-2-preserved known =
+    let next : (known.loop-k-2.k + 1) % address_space known.target ≡ known.loop-k-2.k + 1 = grind in
+    let start = rows known.xor-r.result 8 in
+    known.permute-2.ensures.value
+    ∙ ap (permute (2 * known.loop-k-2.k) 16) known.loop-k-2.invariant
+    ∙ sym (columns-next start known.loop-k-2.k)
+    ∙ ap (columns start) (sym next)
+
+pub compression-compress-returns {𝓁} : compression-compress-returns-goal {𝓁}
+unfolding compress
+compression-compress-returns known =
+    let done : known.loop-k-2.k ≡ 8 = omega only (known.loop-k-2.is-between, known.loop-k-2-test.is) in
+    known.xor.ensures.value ∙ rw (known.loop-k-2.invariant, done, known.xor-r.ensures.value) refl
+
+pub compression-xor-loop-i-preserved {𝓁} : compression-xor-loop-i-preserved-goal {𝓁}
+compression-xor-loop-i-preserved known =
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ known.loop-i.i + 1 = grind in
+    rw next (
+      xor-step known.loop-i.mixed known.args.right.now known.loop-i.i known.element-mixed.value
+        known.element-right.value known.element-mixed.is known.element-right.is
+      ∙ known.loop-i.invariant)
+
+pub compression-xor-returns {𝓁} : compression-xor-returns-goal {𝓁}
+compression-xor-returns known =
+    sym (xor-end known.loop-i.mixed known.args.right.now known.loop-i.i
+        (omega only (known.ranges-loop-i.mixed-length, known.loop-i-test.is)))
+    ∙ known.loop-i.invariant
