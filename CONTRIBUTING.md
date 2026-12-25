@@ -4,7 +4,8 @@
 
 - Open an issue first for a change of a promise: a clause in `src/` or `hashing/*/src/`, or a definition in a `specs/` folder. A weaker
   clause, or a precondition, breaks callers' proofs. A stronger clause breaks none.
-- The README's list of what is proved is the list. Do not add a sentence that no clause or test backs.
+- `docs/guarantees.md` is the list of promises. A new function brings its rows, and is held against each row that is there. Do not add a
+  sentence that no clause or test backs.
 
 ## Setting up
 
@@ -16,11 +17,12 @@ in `.cache/upstream`, at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` and w
 
 ```sh
 bazel build //:passhash //hashing/... //examples/...    # with all proofs. The first time: minutes, up to 14 GiB of memory
-tests/refused/code.sh                                   # plants bugs, which the proved build has to refuse
+tests/refused/code.sh                                   # plants 21 bugs, which the proved build has to refuse: 2 minutes
 python3 tests/readme.py                                 # the README shows its examples as the files have them
 ```
 
-The tests compare a build without proofs with Python's hashlib and the reference Argon2. They need Rattle's library, compiled once:
+The tests compare a build without proofs with Python's hashlib and the reference Argon2, run the example, and read the machine code of the comparison
+with `objdump`. They take half a minute and up to 2 GiB of memory, and need Rattle's library, compiled once:
 
 ```sh
 (cd .cache/upstream/rattle && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
@@ -30,7 +32,7 @@ python3 -m pip install --require-hashes -r tests/requirements.txt
 tests/run.sh
 ```
 
-`tests/run.sh SEED` repeats the random cases of a run. After it, this repeats the README's times:
+`tests/run.sh SEED` repeats the random cases of a run. After it, this repeats the README's times, in 2 minutes:
 
 ```sh
 taskset -c 3 python3 tests/speed.py .scratch/unproved/driver
