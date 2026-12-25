@@ -91,7 +91,9 @@ pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
 
 /// `verify` with limits of your own, in bytes: lower ones for a small server, or higher ones for texts that cost more.
 ///
-/// `MEMORY_LIMIT` and `WORK_LIMIT` say what the numbers count. A program that has less memory than a text asks for aborts.
+/// `MEMORY_LIMIT` and `WORK_LIMIT` say what the numbers count. Keep them at or above the cost that you hash with, which is
+/// 19,922,944 of memory and 39,845,888 of work for `hash`: else nobody can log in. A program that has less memory than a text
+/// asks for aborts.
 pub fn verify_within(
     password: &[u8],
     stored: &str,

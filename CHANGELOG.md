@@ -2,7 +2,7 @@
 
 ## 0.2.0 - 2026-12-25
 
-Renewing never weakens a text, and nobody is locked out by a limit. [docs/guarantees.md](docs/guarantees.md) lists all promises now, and what holds each.
+Renewing never lowers the memory or the work of a text, and `verify_within` lets in those whom a limit of `verify` locks out. [docs/guarantees.md](docs/guarantees.md) lists all promises now, and what holds each.
 
 - **`needs_rehash` is true only if a new text takes at least as much memory and work as the stored one,** and is above it in one of them or has a longer salt or
   hash. Before, it was also true for texts that cost more, so a login replaced 64 MiB with one pass, as Go programs write them, by 19 MiB with two, and

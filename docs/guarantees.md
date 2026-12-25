@@ -99,7 +99,8 @@ texts of other programs are taken is tested.
 - **That memory and work are all of a cost.** A byte of scrypt counts like one of Argon2id. It takes about as long or up to twice, and OWASP rates it lower.
 - **Texts over the limits.** RFC 9106's first choice (`m=2097152,t=1,p=4`) and scrypt with ln=20, r=8 are `TooCostly` for `verify`. Use `verify_within(password,
   text, 1 << 31, 1 << 32)`. `hash_with` makes no such texts.
-- **That a costly text does no harm.** Who can write to your database can make a login take what the limits allow. On a small server, give `verify_within` lower ones.
+- **That a costly text does no harm.** Who can write to your database can make a login take what the limits allow. On a small server, give `verify_within` lower ones,
+  but not below the cost that you hash with: 19,922,944 bytes of memory and 39,845,888 of work for `hash`. Else nobody can log in.
 - **One password for each scrypt text.** scrypt and PBKDF2 begin with HMAC, which takes "abc" and "abc" with a zero byte behind it for the same key, and a
   password over 64 bytes for its SHA-256. So does every other program. Texts of `hash` have none of this.
 - **Reading other kinds:** Argon2i and Argon2d (older versions of PHP and argon2-cffi made Argon2i), Argon2 of version 16, a secret key ("pepper"), PBKDF2 and bcrypt. They are

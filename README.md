@@ -93,7 +93,7 @@ Then put `"@passhash//:passhash"` in the `deps` of your `rattle_binary`, as [exa
 |---|---|
 | `hash(password)` | The text to store, with 16 new random bytes of salt and the recommended cost. `Err(NoRandomness)` if the system gives none. |
 | `verify(password, stored)` | `Ok(true)` or `Ok(false)`. `Err(Malformed)` if the text is damaged or of another kind, `Err(TooCostly)` if it is over a limit. |
-| `verify_within(password, stored, memory_limit, work_limit)` | `verify` with your own limits, in bytes: lower for a small server, or higher. |
+| `verify_within(password, stored, memory_limit, work_limit)` | `verify` with your own limits, in bytes: lower for a small server, or higher. Below 19,922,944 of memory or 39,845,888 of work, it refuses every text of `hash`. |
 | `needs_rehash(stored)` | Whether to replace the text by a new one of `hash`. |
 | `Cost::argon2id(memory, passes, lanes)`, `Cost::scrypt(log_n, r, p)` | A cost of your own, with `memory` in KiB. `None` if a number is out of range or over a limit, but not if it is weak. |
 | `hash_with(password, cost)`, `needs_rehash_with(stored, cost)` | `hash` and `needs_rehash` at that cost. Use both together. |
@@ -115,7 +115,7 @@ The recommended cost is the least of [OWASP](https://cheatsheetseries.owasp.org/
 | Memory, for `verify` up to 1 GiB | m KiB | 128 r (N + 2 p + 2) bytes |
 | Work, for `verify` up to 4 GiB | memory times t | 128 r p (2 N + 32) bytes |
 
-Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. These are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Refused are Argon2i, Argon2d, version 16 or none, `keyid`, `data`, padding, zeros in front of a number, and other algorithms, such as bcrypt. Django writes `argon2` in front: cut that word off.
+Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. These are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Refused are Argon2i, Argon2d, version 16 or none, `keyid`, `data`, padding, zeros in front of a number, anything behind the hash, such as a line end or zero bytes, and other algorithms, such as bcrypt. Django writes `argon2` in front: cut that word off.
 
 Before you move a database, try your texts with `verify`. RFC 9106's first choice (2 GiB) and scrypt with ln=20, r=8 are above its limits: they need `verify_within`.
 
