@@ -1,0 +1,14 @@
+Argon2id whose places depend on the password from the start.
+Refused: `filling-is_independent` has goals
+
+--- a/src/filling.rt
++++ b/src/filling.rt
+@@ -70,7 +70,7 @@
+     match kind {
+         Kind::D => false,
+         Kind::I => true,
+-        Kind::Id => pass == 0 && slice < 2,
++        Kind::Id => false,
+     }
+ }
+ 

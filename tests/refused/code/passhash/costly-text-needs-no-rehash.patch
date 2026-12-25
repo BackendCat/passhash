@@ -1,0 +1,15 @@
+A text that `verify` refuses for ever, and that `needs_rehash` calls good.
+Refused: `is_below` has goals
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -107,8 +107,7 @@
+     ensures { result ≡ false ↔ specs.Reaches stored.now cost.algorithm }
+ {
+     let Some(it) = stored::read(stored) else { return true };
+-    !(it.algorithm.is_affordable()
+-        && it.algorithm.is_at_least(cost.algorithm())
++    !(it.algorithm.is_at_least(cost.algorithm())
+         && it.salt.len() >= 16
+         && it.hash.len() >= 32)
+ }

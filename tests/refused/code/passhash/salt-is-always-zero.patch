@@ -1,0 +1,14 @@
+A new hash that forgets the salt that was drawn.
+Refused: `hash_with` has goals
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -58,7 +58,7 @@
+     if linux::getrandom(&mut salt, 0) != 16 {
+         return Err(NoRandomness);
+     }
+-    Ok(hash_with_salt(password, &salt, cost))
++    Ok(hash_with_salt(password, &[0; 16], cost))
+ }
+ 
+ /// The text to store for a password, with a salt of your own: new random bytes for each text, also for the same password.

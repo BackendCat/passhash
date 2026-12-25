@@ -1,0 +1,14 @@
+A comparison of hashes that never looks at the first byte.
+Refused: `is_same` has goals
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -140,7 +140,7 @@
+     }
+ 
+     let mut difference = 0;
+-    for i in 0..left.len() {
++    for i in 1..left.len() {
+         difference |= left[i] ^ right[i];
+     }
+     difference == 0

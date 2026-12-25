@@ -1,0 +1,14 @@
+A reader that lets a zero in front of a number pass, and anything behind the end.
+Refused: goal returns-clause-sound
+
+--- a/src/stored.rt
++++ b/src/stored.rt
+@@ -47,7 +47,7 @@
+     }
+ 
+     let found = parse(text.as_bytes());
+-    if found.is_well_formed() && found.written().as_str() == text { Some(found) } else { None }
++    if found.is_well_formed() { Some(found) } else { None }
+ }
+ 
+ /// The value of a text that `written` gave. Of any other text, any value.

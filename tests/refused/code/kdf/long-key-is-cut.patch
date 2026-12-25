@@ -1,0 +1,14 @@
+A password of which only the first 64 bytes count.
+Refused: way.index-else-len-le64
+
+--- a/src/hmac.rt
++++ b/src/hmac.rt
+@@ -31,7 +31,7 @@
+     if key.len() <= 64 {
+         block[..key.len()].copy_from_slice(key);
+     } else {
+-        block[..32].copy_from_slice(&sha256(key));
++        block.copy_from_slice(&key[..64]);
+     }
+     block
+ }

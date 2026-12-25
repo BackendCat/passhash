@@ -1,0 +1,14 @@
+The number of Argon2's older version.
+Refused: goal loop-number-init
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -98,7 +98,7 @@
+ {
+     let fields = inputs.password.len() + inputs.salt.len() + inputs.secret.len() + inputs.associated.len();
+     let mut message = Vec::with_capacity(fields + 40);
+-    for &number in &[cost.lanes, count as u32, cost.memory, cost.passes, 0x13, number_of(kind)] {
++    for &number in &[cost.lanes, count as u32, cost.memory, cost.passes, 0x10, number_of(kind)] {
+         message.extend_from_slice(&number.to_le_bytes());
+     }
+     push_field(&mut message, inputs.password);

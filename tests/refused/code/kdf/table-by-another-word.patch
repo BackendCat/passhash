@@ -1,0 +1,14 @@
+A place in scrypt's table by the wrong word.
+Refused: one has `16` (expected) and the other has `15`
+
+--- a/src/scrypt.rt
++++ b/src/scrypt.rt
+@@ -59,7 +59,7 @@
+     }
+ 
+     for _ in 0..n {
+-        let j = mixed[width - 16] as usize & (n - 1);
++        let j = mixed[width - 15] as usize & (n - 1);
+         xor(&mut mixed, &table[width * j..width * (j + 1)]);
+         block_mix(&mixed, &mut next);
+         swap(&mut mixed, &mut next);

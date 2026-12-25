@@ -1,0 +1,14 @@
+A length in bytes where the standard has bits.
+Refused: known.to_be_bytes.range-items
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -79,7 +79,7 @@
+     let mut padded = [0; 128];
+     padded[..rest.len()].copy_from_slice(rest);
+     padded[rest.len()] = 0x80;
+-    padded[count - 8..count].copy_from_slice(&(message_bytes as u64).wrapping_mul(8).to_be_bytes());
++    padded[count - 8..count].copy_from_slice(&(message_bytes as u64).to_be_bytes());
+     (padded, count)
+ }
+ 

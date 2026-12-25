@@ -1,0 +1,14 @@
+A last block that is hashed like the others.
+Refused: one has `true` (expected) and the other has `false`
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -58,7 +58,7 @@
+     let rest = &message[done..];
+     let mut last = [0; BLOCK_BYTES];
+     last[..rest.len()].copy_from_slice(rest);
+-    state = compress(&state, &last, message.len(), true);
++    state = compress(&state, &last, message.len(), false);
+ 
+     let mut hash = bytes_of(&state);
+     hash.truncate(count);

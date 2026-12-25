@@ -1,0 +1,14 @@
+The memory limit without the second list of blocks.
+Refused: one has `known.in-Scrypt.p + 2` (expected) and the other has `2 * known.in-Scrypt.p + 2`
+
+--- a/src/cost.rt
++++ b/src/cost.rt
+@@ -53,7 +53,7 @@
+                 let (n, r, p) = (1u128 << log_n, r as u128, p as u128);
+                 // Behind the table there are the blocks before and after the mixing, and two that are mixed.
+                 // PBKDF2 takes about as long for a block as sixteen of its 2 N turns do.
+-                128 * r * (n + 2 * p + 2) <= memory_limit && 256 * r * p * (n + 16) <= work_limit
++                128 * r * (n + p + 2) <= memory_limit && 256 * r * p * (n + 16) <= work_limit
+             }
+         }
+     }

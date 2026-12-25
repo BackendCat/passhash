@@ -1,0 +1,14 @@
+A salt that is taken however many bytes the system gave.
+Refused: `hash_with` has goals
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -55,7 +55,7 @@
+ {
+     let mut salt = [0; 16];
+     // Linux gives up to 256 bytes at once, without interruption.
+-    if linux::getrandom(&mut salt, 0) != 16 {
++    if linux::getrandom(&mut salt, 0) < 0 {
+         return Err(NoRandomness);
+     }
+     Ok(hash_with_salt(password, &salt, cost))

@@ -1,0 +1,13 @@
+The index of a block that stays behind the salt for the next one.
+Refused: goal loop-key-preserved
+
+--- a/src/pbkdf2.rt
++++ b/src/pbkdf2.rt
+@@ -42,7 +42,6 @@
+         index += 1;
+         salt.extend_from_slice(&index.to_be_bytes());
+         key.extend_from_slice(&block(password, &salt, iterations));
+-        salt.truncate(salt_bytes);
+     }
+     key.truncate(count);
+     key
