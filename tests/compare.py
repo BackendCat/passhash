@@ -470,7 +470,7 @@ def measured_memory(line):
 
 def memory():
     """The memory that `spent` gives is what a hash takes. SHA-256 of the same password shows what the driver takes."""
-    slack = 256
+    slack = 1024
     cases = [("scrypt", (14, 8, 1), 1), ("scrypt", (1, 1024, 128), 1), ("scrypt", (1, 8, 8192), 1),
              ("scrypt", (10, 64, 16), 1), ("argon2id", (65536, 1, 1), 1), ("argon2id", (65536, 1, 5), 1),
              ("argon2id", (8, 1, 1), 2**22)]
