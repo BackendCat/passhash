@@ -96,7 +96,8 @@ fn first_hash(kind: Kind, inputs: Inputs, cost: Cost, count: usize) -> Vec<u8>
                 count
     }
 {
-    let mut message = Vec::new();
+    let fields = inputs.password.len() + inputs.salt.len() + inputs.secret.len() + inputs.associated.len();
+    let mut message = Vec::with_capacity(fields + 40);
     for &number in &[cost.lanes, count as u32, cost.memory, cost.passes, 0x13, number_of(kind)] {
         message.extend_from_slice(&number.to_le_bytes());
     }
