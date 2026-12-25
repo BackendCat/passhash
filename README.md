@@ -70,7 +70,7 @@ AnTT checks these theorems in each build, without axioms or gaps. The definition
 ## What is not proved
 
 - **That the salt is random.** The theorem says that there is one of 16 bytes. That it comes from the system's `getrandom` is a few lines to read in [src/lib.rt](src/lib.rt).
-- **Time.** `verify` compares every byte wherever the first difference is, but no theorem says so, nor how long anything takes. The Base64 code branches on the bytes of the stored salt and hash.
+- **Time.** `verify` compares every byte wherever the first difference is, but no theorem says so, nor how long anything takes. The Base64 code looks up a table and branches by the bytes of the salt and the hash.
 - **Memory accesses are not secret.** Argon2id reads memory at places that depend on the password after the first half of its first pass, and scrypt does in its second half. Both are designed so.
 - **Memory is not wiped.** The hash and the working memory stay in freed memory. Your copy of the password is yours to wipe.
 - **That the definitions match the RFCs.** The code gives the results of the RFCs' own vectors, and agrees with other implementations on thousands of random inputs.
@@ -102,4 +102,4 @@ taskset -c 3 python3 tests/speed.py .scratch/unproved/driver
 
 ## Sources
 
-The code of the algorithms is ported from [RustCrypto](https://github.com/RustCrypto), whose notices are in [hashing/licenses](hashing/licenses). The head of each package's `src/lib.rt` names its source and what differs.
+The code of the algorithms is ported from [RustCrypto](https://github.com/RustCrypto), whose notices are in [hashing/licenses](hashing/licenses). The head of each ported file or package names its source and what differs.
