@@ -4,41 +4,63 @@
 //! `src/lib.rs`, licensed MIT or Apache-2.0.
 //!
 //! What differs, and why:
-//! - Only HMAC-SHA-256, called with the password each time instead of cloning a state that has read it. That costs two
-//!   more hashed blocks for each iteration.
+//! - Only HMAC-SHA-256. The password is made a block once, but the state that has read this block is not kept. That costs
+//!   two more hashed blocks for each iteration.
 //! - The key is returned as a list that grows by whole blocks and is then cut, so no block is of another length.
 
-use super::hmac::hmac_sha256;
+ghost { from Rattle.core.specs.Numbers.Bits use big_endian };
 
-/// The first `count` bytes of the key.
+use super::hmac::{hmac_with_block, whole_block};
+
+/// The first `count` bytes of the key. `count` may be 0, which the standard leaves out.
 pub fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, count: usize) -> Vec<u8>
     requires iterations { 1 ≤ iterations }
     requires count { count ≤ (2 ^ 32 - 1) * 32 }
     ensures length { length result ≡ count }
     ensures value { result ≡ specs.pbkdf2.derived password.now salt.now iterations count }
 {
+    let mut message = Vec::with_capacity(salt.len() + 4);
+    message.extend_from_slice(salt);
+    derived(&whole_block(password), message, iterations, count)
+}
+
+/// The same for a password that is a block already. The index of each block goes behind `salt`, so with room for four more
+/// bytes there it is never copied.
+pub(crate) fn derived(password: &[u8; 64], mut salt: Vec<u8>, iterations: u32, count: usize) -> Vec<u8>
+    requires iterations { 1 ≤ iterations }
+    requires count { count ≤ (2 ^ 32 - 1) * 32 }
+    ensures length { length result ≡ count }
+    ensures value {
+        (whole : List ℕ) → password.now ≡ specs.hmac.whole_block whole
+            → result ≡ specs.pbkdf2.derived whole salt iterations count
+    }
+{
+    let salt_bytes = salt.len();
     let mut key = Vec::with_capacity(count + 32);
-    let mut index = 0;
+    let mut index: u32 = 0;
     while key.len() < count {
         index += 1;
-        key.extend_from_slice(&block(password, salt, iterations, index));
+        salt.extend_from_slice(&index.to_be_bytes());
+        key.extend_from_slice(&block(password, &salt, iterations));
+        salt.truncate(salt_bytes);
     }
     key.truncate(count);
     key
 }
 
-/// The standard's `F`.
-fn block(password: &[u8], salt: &[u8], iterations: u32, index: u32) -> [u8; 32]
+/// The standard's `F`. `first_message` is the salt with the index of the block.
+fn block(password: &[u8; 64], first_message: &[u8], iterations: u32) -> [u8; 32]
     requires { 1 ≤ iterations }
-    ensures { result ≡ specs.pbkdf2.block password.now salt.now iterations index }
+    ensures {
+        (whole salt : List ℕ) → (index : ℕ) → password.now ≡ specs.hmac.whole_block whole
+            → first_message.now ≡ salt ++ big_endian 4 index
+            → result ≡ specs.pbkdf2.block whole salt iterations index
+    }
 {
-    let mut first_message = salt.to_vec();
-    first_message.extend_from_slice(&index.to_be_bytes());
-
-    let mut latest = hmac_sha256(password, &first_message);
+    let mut latest = hmac_with_block(password, first_message);
     let mut mixed = latest;
     for _ in 1..iterations {
-        latest = hmac_sha256(password, &latest);
+        latest = hmac_with_block(password, &latest);
         mixed = xor(&mixed, &latest);
     }
     mixed

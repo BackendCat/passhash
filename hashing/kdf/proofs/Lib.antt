@@ -4,17 +4,16 @@ from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/�
 from Rattle.core.specs.Lemmas.Auto use with_elements
 from Rattle.kdf.crate.invariants use place
 from Rattle.kdf.crate.needs use
-    hmac-hmac_sha256-returns-goal, hmac-whole_block-returns-goal,
-    hmac-xor_each-loop-i-preserved-goal, pbkdf2-pbkdf2_hmac_sha256-returns-goal,
-    pbkdf2-xor-loop-i-preserved-goal, salsa20-double_round-returns-goal,
+    hmac-hmac_with_block-returns-goal, hmac-whole_block-returns-goal,
+    hmac-xor_each-loop-i-preserved-goal, pbkdf2-block-loop-latest-preserved-goal, pbkdf2-derived-returns-goal, pbkdf2-xor-loop-i-preserved-goal, salsa20-double_round-returns-goal,
     salsa20-salsa20_8-loop-i-preserved-goal, scrypt-block_mix-loop-i-preserved-goal,
     scrypt-block_mix-loop-k-preserved-goal, scrypt-block_mix-returns-goal,
     scrypt-ro_mix-loop-mixed-2-preserved-goal, scrypt-ro_mix-loop-mixed-preserved-goal,
     scrypt-scrypt-index-requires-goal, scrypt-scrypt-loop-i-preserved-goal,
-    scrypt-scrypt-returns-goal, scrypt-scrypt-ro_mix-requires-clause-block-goal,
-    scrypt-scrypt-words_of-blocks-requires-goal, scrypt-xor-loop-i-preserved-goal,
-    scrypt-xor-returns-goal
-from Rattle.kdf.specs.Hmac use hmac, xor_each
+    scrypt-scrypt-ro_mix-requires-clause-block-goal,
+    scrypt-scrypt-returns-goal, scrypt-scrypt-words_of-blocks-requires-goal,
+    scrypt-xor-loop-i-preserved-goal, scrypt-xor-returns-goal
+from Rattle.kdf.specs.Hmac use hmac, whole_block, xor_each
 from Rattle.kdf.specs.Lemmas.Parts use
     at_part, between-part, between-replaced, grown, halves, replaced, replaced-here, replaced-other
 from Rattle.kdf.specs.Lemmas.Steps use
@@ -23,10 +22,11 @@ from Rattle.kdf.specs.Lemmas.Steps use
     looked_up-next, looked_up-zero, map-fill, map-next, mixed-next, mixed-zero, mixing-next,
     mixing-zero, table-next, table-zero, words_of-done, words_of-next, zip-fill, zip-next, zip-nil,
     zip-update
-from Rattle.kdf.specs.Pbkdf2 use blocks, derived, xor
+from Rattle.kdf.specs.Pbkdf2 use blocks, chain, derived, mixed, xor
 from Rattle.kdf.specs.Salsa20 use double_round, double_rounds, salsa20_8
 from Rattle.kdf.specs.Scrypt use
     block_mix, bytes_of, integerify, joined, mixing, part, ro_mix, scrypt, table, words_of
+from Rattle.sha256.specs use sha256
 from RattleLanguage.Target use address_space
 from native.List use
     drop, drop-replicate, get_elem?, length, length-append, length-replicate, lengths, set, take,
@@ -60,11 +60,15 @@ hmac-xor_each-loop-i-preserved known =
         known.loop-i.i known.element-block.value known.element-block.is grind known.loop-i.invariant
     ∙ ap (λ n. xor_each (take n known.args.block.now) known.args.pad) (sym next)
 
-pub hmac-hmac_sha256-returns {𝓁} : hmac-hmac_sha256-returns-goal {𝓁}
+pub hmac-hmac_with_block-returns {𝓁} : hmac-hmac_with_block-returns-goal {𝓁}
 unfolding hmac
-hmac-hmac_sha256-returns known = grind_qf only (known.sha256_after.ensures.value,
-    known.sha256_after-inner.ensures.value, known.xor_each.ensures.value,
-    known.xor_each-2.ensures.value, known.whole_block-key.ensures.value)
+hmac-hmac_with_block-returns known key is_block =
+    let block = known.args.block.now in
+    let inner : known.sha256_after-inner.result ≡ sha256 (xor_each block 0x36 ++ known.args.message.now) =
+      known.sha256_after-inner.ensures.value
+      ∙ ap (λ front. sha256 (front ++ known.args.message.now)) known.xor_each.ensures.value in
+    known.sha256_after.ensures.value
+    ∙ rw (known.xor_each-2.ensures.value, inner, is_block) refl
 
 pub hmac-whole_block-returns {𝓁} : hmac-whole_block-returns-goal {𝓁}
 hmac-whole_block-returns known = elim known.if-len-le64.branch [
@@ -73,18 +77,6 @@ hmac-whole_block-returns known = elim known.if-len-le64.branch [
       ∙ grind (with_elements, append-nil, take_of_length-le, length-replicate, drop-replicate)
   | inr way ↦ way.block-is ∙ grind (with_elements, append-nil, drop-replicate)
 ]
-
-pub pbkdf2-pbkdf2_hmac_sha256-returns {𝓁} : pbkdf2-pbkdf2_hmac_sha256-returns-goal {𝓁}
-unfolding derived
-pbkdf2-pbkdf2_hmac_sha256-returns known =
-    let enough : (known.args.count + 31) / 32 ≡ known.loop-key.index = grind in
-    known.truncate.ensures.keeps
-    ∙ ap (take known.args.count) known.loop-key.invariant.0
-    ∙ ap
-        (λ n.
-          take known.args.count
-            (blocks known.args.password.now known.args.salt.now known.args.iterations n))
-        (sym enough)
 
 pub salsa20-double_round-returns {𝓁} : salsa20-double_round-returns-goal {𝓁}
 unfolding double_round
@@ -123,37 +115,6 @@ salsa20-salsa20_8-loop-i-preserved known =
         known.loop-i.invariant in
     rw (next, sum) grown
 
-pub scrypt-xor-loop-i-preserved {𝓁} : scrypt-xor-loop-i-preserved-goal {𝓁}
-scrypt-xor-loop-i-preserved known =
-    let next : (known.loop-i.i + 1) % (address_space known.target) ≡ known.loop-i.i + 1 = grind in
-    let before : known.deref_mut.result.old ≡ known.loop-i.mixed = grind in
-    let after : known.borrow-deref_mut.new ≡ set known.loop-i.mixed known.loop-i.i
-          (bit_xor known.element-value.value known.element-right.value) =
-      grind in
-    let grown =
-      zip-update bit_xor known.args.left.now known.args.right.now known.loop-i.mixed known.loop-i.i
-        known.element-value.value known.element-right.value
-        (ap (λ items. get_elem? items known.loop-i.i) (sym before) ∙ known.element-value.is)
-        known.element-right.is (known.loop-i.invariant.1, known.loop-i.invariant.2) in
-    rw (next, after) (grind (lengths, known.loop-i.invariant.0), grown.0, grown.1)
-
-pub scrypt-xor-returns {𝓁} : scrypt-xor-returns-goal {𝓁}
-scrypt-xor-returns known =
-    let whole = known.loop-i.invariant in
-    let all : length known.args.left.now ≤ known.loop-i.i =
-      let copied : known.to_vec-mixed.result ≡ known.args.left.now = grind with_elements in
-      omega (known.len.ensures.value, ap length copied, known.loop-i-test.is) in
-    let left : take known.loop-i.i known.args.left.now ≡ known.args.left.now =
-      take_of_length-le known.args.left.now all in
-    let right : take known.loop-i.i known.args.right.now ≡ known.args.right.now =
-      take_of_length-le known.args.right.now (omega (all, known.requires)) in
-    let mixed : take known.loop-i.i known.loop-i.mixed ≡ known.loop-i.mixed =
-      take_of_length-le known.loop-i.mixed (omega (all, whole.0)) in
-    sym mixed
-    ∙ whole.1
-    ∙ ap (λ items. xor items (take known.loop-i.i known.args.right.now)) left
-    ∙ ap (xor known.args.left.now) right
-
 pub scrypt-block_mix-loop-k-preserved {𝓁} : scrypt-block_mix-loop-k-preserved-goal {𝓁}
 scrypt-block_mix-loop-k-preserved known =
     let next : (known.loop-k.k + 1) % (address_space known.target) ≡ known.loop-k.k + 1 = grind in
@@ -171,15 +132,16 @@ unfolding block_mix
 scrypt-block_mix-returns known =
     let half : 2 * known.half.result ≡ known.loop-i.i = grind in
     let size : length known.loop-i.output ≡ 16 * known.half.result + 16 * known.half.result =
-      let unit = known.requires in
-      omega (known.loop-i.invariant.1, unit.2, known.half.is, known.len.ensures.value) in
+      let unit = known.requires.input in
+      omega (known.loop-i.output-keeps_length, known.requires.output, unit.2, known.half.is, known.len.ensures.value) in
     let whole = known.half.is ∙ ap (λ n. n / 32) known.len.ensures.value in
-    halves 16 known.half.result known.loop-i.output (λ j. mixing known.args.input.now (2 * j + 1))
+    known.end-output
+    ∙ halves 16 known.half.result known.loop-i.output (λ j. mixing known.args.input.now (2 * j + 1))
       (λ j. mixing known.args.input.now (2 * j + 2)) size
-      (λ j below. ap (part 16 known.loop-i.output) grind ∙ known.loop-i.invariant.2 (2 * j) omega)
+      (λ j below. ap (part 16 known.loop-i.output) grind ∙ known.loop-i.invariant.1 (2 * j) omega)
       (λ j below.
         ap (part 16 known.loop-i.output) grind
-        ∙ known.loop-i.invariant.2 (2 * j + 1) omega
+        ∙ known.loop-i.invariant.1 (2 * j + 1) omega
         ∙ ap (mixing known.args.input.now) omega)
     ∙ ap
         (λ r.
@@ -211,17 +173,18 @@ scrypt-block_mix-loop-i-preserved known =
       | inl way ↦ grind
       | inr way ↦ grind
     ] in
-    let written : known.borrow-deref_mut.new ≡ replaced 16 (place known.half.result i)
+    let written : known.borrow-index.new ≡ replaced 16 (place known.half.result i)
           known.loop-i.output known.salsa20_8-latest.result =
-      sym known.deref_mut.ensures.after
-      ∙ known.index-2.ensures.value.1
-      ∙ rw (known.deref_mut.ensures.before, known.copy_from_slice-2.ensures.value, at_place)
+      known.index-2.ensures.value.1
+      ∙ rw (known.copy_from_slice-2.ensures.value, at_place)
           (between-replaced 16 (place known.half.result i) known.loop-i.output
             known.salsa20_8-latest.result) in
-    rw (next, x) (refl, grind lengths,
+    rw (next, x) (refl,
         λ j below.
           let order : (j < i) ⊎ (j ≡ i) = omega in
-          let half : 32 * known.half.result ≡ length known.loop-i.output = grind in
+          let half : 32 * known.half.result ≡ length known.loop-i.output =
+            let unit = known.requires.input in
+            omega (known.loop-i.output-keeps_length, known.requires.output, unit.2, known.half.is, known.len.ensures.value) in
           let fits : 16 * place known.half.result i + 16 ≤ length known.loop-i.output =
             omega (place_below known.half.result i grind, half) in
           let size : length known.salsa20_8-latest.result ≡ 16 = grind in
@@ -231,82 +194,15 @@ scrypt-block_mix-loop-i-preserved known =
                 ∙ replaced-other 16 (place known.half.result i) (place known.half.result j)
                     known.loop-i.output known.salsa20_8-latest.result fits size
                     (place_apart known.half.result i j grind before)
-                ∙ known.loop-i.invariant.2 j before
+                ∙ known.loop-i.invariant.1 j before
             | inr same ↦
-                ap (part 16 known.borrow-deref_mut.new) (ap (place known.half.result) same)
+                ap (part 16 known.borrow-index.new) (ap (place known.half.result) same)
                 ∙ ap (λ words. part 16 words (place known.half.result i)) written
                 ∙ replaced-here 16 (place known.half.result i) known.loop-i.output
                     known.salsa20_8-latest.result fits size
                 ∙ x
                 ∙ ap (λ n. mixing input (n + 1)) (sym same)
           ])
-
-pub scrypt-ro_mix-loop-mixed-preserved {𝓁} : scrypt-ro_mix-loop-mixed-preserved-goal {𝓁}
-scrypt-ro_mix-loop-mixed-preserved known =
-    let k = known.loop-mixed.for-counter in
-    let next : (k + 1) % (address_space known.target) ≡ k + 1 = grind in
-    let so_far = known.loop-mixed.invariant in
-    let input : known.deref-2.result.now ≡ known.loop-mixed.mixed = grind in
-    let pushed : known.borrow-extend_from_slice.new ≡ known.loop-mixed.table
-          ++ known.loop-mixed.mixed =
-      grind with_elements in
-    rw (next, pushed)
-      (known.block_mix-mixed.ensures.value
-          ∙ ap block_mix (input ∙ so_far.0)
-          ∙ sym (table-next known.args.block.now k),
-        known.block_mix-mixed.ensures.length ∙ ap length input ∙ so_far.1,
-        omega (length-append known.loop-mixed.table known.loop-mixed.mixed, so_far.1, so_far.2),
-        grown known.len-width.result k known.loop-mixed.table known.loop-mixed.mixed
-          (table known.args.block.now) so_far.2 so_far.1 so_far.0 so_far.3)
-
-pub scrypt-ro_mix-loop-mixed-2-preserved {𝓁} : scrypt-ro_mix-loop-mixed-2-preserved-goal {𝓁}
-scrypt-ro_mix-loop-mixed-2-preserved known =
-    let x = known.loop-mixed-2.mixed in
-    let next : (known.loop-mixed-2.for-counter + 1) % (address_space known.target)
-        ≡ known.loop-mixed-2.for-counter + 1 =
-      grind in
-    let so_far = known.loop-mixed-2.invariant in
-    let read : known.deref-3.result.now ≡ x = grind in
-    let left : known.deref-4.result.now ≡ x = grind in
-    let mixed : known.deref-6.result.now ≡ known.xor.result = grind in
-    let power = known.requires.n.1 in
-    let fits : power.0 ≤ 32 =
-      let order : (power.0 ≤ 32) ⊎ (33 ≤ power.0) = omega in
-      elim order [
-        | inl fits ↦ fits
-        | inr large ↦
-            let more : 2 ^ 33 ≤ 2 ^ power.0 = pow-le-pow_right omega large in
-            let width : 32 ≤ length known.args.block.now =
-              omega (known.requires.block.0.1, known.requires.block.0.2) in
-            absurd
-              (omega (more, power.1, known.requires.block.1, mul-le-mul_right known.args.n width))
-      ] in
-    let place : known.j.result ≡ integerify x % known.args.n =
-      known.j.is
-      ∙ rw power.1 (
-          integerify-low x power.0 known.element-value.value fits known.ranges-value.value
-            (rw (so_far.1, ← read) known.element-value.is)) in
-    let inside : known.j.result < known.args.n =
-      omega (place, mod-lt (integerify x) {m = known.args.n} (omega known.requires.n.0)) in
-    let picked : known.index.result.now ≡ table known.args.block.now known.j.result =
-      (known.index.ensures.value
-        ∙ ap
-            (λ words.
-              drop (known.len-width.result * known.j.result)
-                (take (known.len-width.result * (known.j.result + 1)) words))
-            known.deref-5.ensures.value
-        ∙ between-part known.len-width.result known.j.result known.loop-mixed.table)
-      ∙ known.loop-mixed.invariant.3 known.j.result
-          (omega (inside, known.loop-mixed.is-between, known.loop-mixed-test.is)) in
-    rw next
-      (known.block_mix-mixed-2.ensures.value
-          ∙ ap block_mix (mixed ∙ known.xor.ensures.value ∙ rw (left, picked, place, so_far.0) refl)
-          ∙ sym (looked_up-next known.args.block.now known.args.n known.loop-mixed-2.for-counter),
-        known.block_mix-mixed-2.ensures.length
-          ∙ ap length mixed
-          ∙ known.xor.ensures.length
-          ∙ ap length left
-          ∙ so_far.1)
 
 pub scrypt-scrypt-words_of-blocks-requires {𝓁} : scrypt-scrypt-words_of-blocks-requires-goal {𝓁}
 scrypt-scrypt-words_of-blocks-requires known =
@@ -353,7 +249,7 @@ scrypt-scrypt-loop-i-preserved known =
               (take (32 * known.args.r * (known.loop-i.i + 1)) words))
           known.deref-2.ensures.value
       ∙ between-part (32 * known.args.r) known.loop-i.i known.words_of-blocks.result in
-    let pushed : known.borrow-extend_from_slice.new ≡ known.loop-i.mixed ++ known.ro_mix.result =
+    let pushed : known.borrow-extend_from_slice-2.new ≡ known.loop-i.mixed ++ known.ro_mix.result =
       grind with_elements in
     rw next (
       pushed
@@ -365,6 +261,133 @@ scrypt-scrypt-loop-i-preserved known =
                 known.args.n)
             known.loop-i.i))
 
+
+pub pbkdf2-block-loop-latest-preserved {𝓁} : pbkdf2-block-loop-latest-preserved-goal {𝓁}
+pbkdf2-block-loop-latest-preserved known =
+    let step = known.loop-latest.for-counter - 1 in
+    let next : (known.loop-latest.for-counter + 1) % 2 ^ 32 ≡ known.loop-latest.for-counter + 1 = grind in
+    let more : known.loop-latest.for-counter + 1 - 1 ≡ step + 1 = omega known.loop-latest.invariant.0 in
+    rw (next, more) (omega,
+      λ whole salt index is_block is_message.
+        let so_far = known.loop-latest.invariant.1 whole salt index is_block is_message in
+        let latest : known.hmac_with_block-latest-2.result ≡ chain whole salt index (step + 1) =
+          known.hmac_with_block-latest-2.ensures.value whole is_block
+          ∙ ap (hmac whole) so_far.0
+          ∙ sym (chain-next whole salt index step) in
+        (latest,
+          known.xor-mixed.ensures.value
+          ∙ ap (λ left. xor left known.hmac_with_block-latest-2.result) so_far.1
+          ∙ ap (xor (mixed whole salt index step)) latest
+          ∙ sym (mixed-next whole salt index step)))
+
+pub pbkdf2-derived-returns {𝓁} : pbkdf2-derived-returns-goal {𝓁}
+unfolding derived
+pbkdf2-derived-returns known whole is_block =
+    let enough : (known.args.count + 31) / 32 ≡ known.loop-key.index = grind in
+    known.truncate-2.ensures.keeps
+    ∙ ap (take known.args.count) (known.loop-key.invariant.1 whole is_block)
+    ∙ ap (λ n. take known.args.count (blocks whole known.args.salt known.args.iterations n)) (sym enough)
+
+pub scrypt-xor-loop-i-preserved {𝓁} : scrypt-xor-loop-i-preserved-goal {𝓁}
+scrypt-xor-loop-i-preserved known =
+    let next : (known.loop-i.i + 1) % (address_space known.target) ≡ known.loop-i.i + 1 = grind in
+    rw next (
+      zip-update bit_xor known.args.left.old known.args.right.now known.loop-i.left known.loop-i.i
+        known.element-left.value known.element-right.value known.element-left.is
+        known.element-right.is known.loop-i.invariant)
+
+pub scrypt-xor-returns {𝓁} : scrypt-xor-returns-goal {𝓁}
+scrypt-xor-returns known =
+    let all : length known.args.left.old ≤ known.loop-i.i =
+      omega (known.len.ensures.value, known.loop-i-test.is) in
+    let left : take known.loop-i.i known.args.left.old ≡ known.args.left.old =
+      take_of_length-le known.args.left.old all in
+    let right : take known.loop-i.i known.args.right.now ≡ known.args.right.now =
+      take_of_length-le known.args.right.now (omega (all, known.requires)) in
+    let mixed : take known.loop-i.i known.loop-i.left ≡ known.loop-i.left =
+      take_of_length-le known.loop-i.left (omega (all, known.loop-i.left-keeps_length)) in
+    known.end-left
+    ∙ sym mixed
+    ∙ known.loop-i.invariant.0
+    ∙ ap (λ items. xor items (take known.loop-i.i known.args.right.now)) left
+    ∙ ap (xor known.args.left.old) right
+
+pub scrypt-ro_mix-loop-mixed-preserved {𝓁} : scrypt-ro_mix-loop-mixed-preserved-goal {𝓁}
+scrypt-ro_mix-loop-mixed-preserved known =
+    let k = known.loop-mixed.for-counter in
+    let next : (k + 1) % (address_space known.target) ≡ k + 1 = grind in
+    let so_far = known.loop-mixed.invariant in
+    let input : known.deref-2.result.now ≡ known.loop-mixed.mixed = grind in
+    let pushed : known.borrow-extend_from_slice.new ≡ known.loop-mixed.table
+          ++ known.loop-mixed.mixed =
+      grind with_elements in
+    let mixed : known.borrow-swap.new ≡ known.deref_mut.result.new = grind in
+    let size : length known.borrow-swap.new ≡ known.len-width.result =
+      omega (ap length mixed, known.deref_mut.range-last_length,
+        ap length known.deref_mut.ensures.before, so_far.2) in
+    rw (next, pushed)
+      (mixed
+          ∙ known.block_mix.ensures.value
+          ∙ ap block_mix (input ∙ so_far.0)
+          ∙ sym (table-next known.args.block.now k),
+        size,
+        ap length known.swap.ensures.unnamed-2 ∙ so_far.1,
+        omega (length-append known.loop-mixed.table known.loop-mixed.mixed, so_far.1, so_far.3),
+        grown known.len-width.result k known.loop-mixed.table known.loop-mixed.mixed
+          (table known.args.block.now) so_far.3 so_far.1 so_far.0 so_far.4)
+
+pub scrypt-ro_mix-loop-mixed-2-preserved {𝓁} : scrypt-ro_mix-loop-mixed-2-preserved-goal {𝓁}
+scrypt-ro_mix-loop-mixed-2-preserved known =
+    let x = known.loop-mixed-2.mixed in
+    let next : (known.loop-mixed-2.for-counter + 1) % (address_space known.target)
+        ≡ known.loop-mixed-2.for-counter + 1 =
+      grind in
+    let so_far = known.loop-mixed-2.invariant in
+    let read : known.deref-3.result.now ≡ x = known.deref-3.ensures.value in
+    let left : known.deref_mut-2.result.old ≡ x = known.deref_mut-2.ensures.before in
+    let input : known.deref-5.result.now ≡ known.deref_mut-2.result.new =
+      known.deref-5.ensures.value ∙ sym known.deref_mut-2.ensures.after in
+    let power = known.requires.n.1 in
+    let fits : power.0 ≤ 32 =
+      let order : (power.0 ≤ 32) ⊎ (33 ≤ power.0) = omega in
+      elim order [
+        | inl fits ↦ fits
+        | inr large ↦
+            let more : 2 ^ 33 ≤ 2 ^ power.0 = pow-le-pow_right omega large in
+            let width : 32 ≤ length known.args.block.now =
+              omega (known.requires.block.0.1, known.requires.block.0.2) in
+            absurd
+              (omega (more, power.1, known.requires.block.1, mul-le-mul_right known.args.n width))
+      ] in
+    let place : known.j.result ≡ integerify x % known.args.n =
+      known.j.is
+      ∙ rw power.1 (
+          integerify-low x power.0 known.element-value.value fits known.ranges-value.value
+            (rw (so_far.1, ← read) known.element-value.is)) in
+    let inside : known.j.result < known.args.n =
+      omega (place, mod-lt (integerify x) {m = known.args.n} (omega known.requires.n.0)) in
+    let picked : known.index.result.now ≡ table known.args.block.now known.j.result =
+      (known.index.ensures.value
+        ∙ ap
+            (λ words.
+              drop (known.len-width.result * known.j.result)
+                (take (known.len-width.result * (known.j.result + 1)) words))
+            known.deref-4.ensures.value
+        ∙ between-part known.len-width.result known.j.result known.loop-mixed.table)
+      ∙ known.loop-mixed.invariant.4 known.j.result
+          (omega (inside, known.loop-mixed.is-between, known.loop-mixed-test.is)) in
+    let mixed : known.borrow-swap-3.new ≡ known.deref_mut-3.result.new =
+      known.swap-2.ensures.value ∙ sym known.deref_mut-3.ensures.after in
+    rw next
+      (mixed
+          ∙ known.block_mix-2.ensures.value
+          ∙ ap block_mix (input ∙ known.xor.ensures.value ∙ rw (left, picked, place, so_far.0) refl)
+          ∙ sym (looked_up-next known.args.block.now known.args.n known.loop-mixed-2.for-counter),
+        omega (ap length mixed, known.deref_mut-3.range-last_length,
+          ap length known.deref_mut-3.ensures.before, so_far.2),
+        omega (ap length known.swap-2.ensures.unnamed-2, ap length known.deref_mut-2.ensures.after,
+          known.deref_mut-2.range-last_length, ap length left, so_far.1))
+
 pub scrypt-scrypt-returns {𝓁} : scrypt-scrypt-returns-goal {𝓁}
 unfolding scrypt
 scrypt-scrypt-returns known =
@@ -372,19 +395,18 @@ scrypt-scrypt-returns known =
     let count : 128 * known.args.r * known.args.p
         ≡ known.args.p * 128 * known.args.r =
       omega in
-    let first : known.pbkdf2_hmac_sha256.result ≡ derived known.args.password.now
-          known.args.salt.now 1 (known.args.p * 128 * known.args.r) =
-      known.pbkdf2_hmac_sha256.ensures.value
+    let salt : known.borrow-extend_from_slice.new ≡ known.args.salt.now = grind with_elements in
+    let password = known.whole_block-password.ensures.value in
+    let first : known.derived.result ≡ derived known.args.password.now known.args.salt.now 1
+          (known.args.p * 128 * known.args.r) =
+      known.derived.ensures.value known.args.password.now password
+      ∙ ap (λ salt. derived known.args.password.now salt 1 (128 * known.args.r * known.args.p)) salt
       ∙ ap (derived known.args.password.now known.args.salt.now 1) count in
-    let bytes : known.deref.result.now ≡ known.pbkdf2_hmac_sha256.result = grind in
     let blocks : known.words_of-blocks.result ≡ words_of (
           derived known.args.password.now known.args.salt.now 1
             (known.args.p * 128 * known.args.r)) =
-      known.words_of-blocks.ensures.value ∙ ap words_of (bytes ∙ first) in
-    let mixed : known.deref-4.result.now ≡ known.loop-i.mixed = grind in
-    let last : known.deref-5.result.now ≡ known.bytes_of.result = grind in
-    known.pbkdf2_hmac_sha256-2.ensures.value
+      known.words_of-blocks.ensures.value ∙ ap words_of (known.deref.ensures.value ∙ first) in
+    known.derived-2.ensures.value known.args.password.now password
     ∙ ap (λ salt. derived known.args.password.now salt 1 known.args.count)
-        (last
-          ∙ known.bytes_of.ensures.value
-          ∙ ap bytes_of (mixed ∙ known.loop-i.invariant ∙ rw (blocks, all) refl))
+        (known.bytes_of-last_salt.ensures.value
+          ∙ ap bytes_of (known.deref-4.ensures.value ∙ known.loop-i.invariant ∙ rw (blocks, all) refl))

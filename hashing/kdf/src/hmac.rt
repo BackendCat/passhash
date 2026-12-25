@@ -10,13 +10,21 @@ use sha256::{sha256, sha256_after};
 pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32]
     ensures { result ≡ specs.hmac.hmac key.now message.now }
 {
-    let key = whole_block(key);
-    let inner = sha256_after(&xor_each(&key, 0x36), message);
-    sha256_after(&xor_each(&key, 0x5c), &inner)
+    hmac_with_block(&whole_block(key), message)
+}
+
+/// For many messages with one key, which then is hashed only once if it is long.
+pub(crate) fn hmac_with_block(block: &[u8; 64], message: &[u8]) -> [u8; 32]
+    ensures {
+        (key : List ℕ) → block.now ≡ specs.hmac.whole_block key → result ≡ specs.hmac.hmac key message.now
+    }
+{
+    let inner = sha256_after(&xor_each(block, 0x36), message);
+    sha256_after(&xor_each(block, 0x5c), &inner)
 }
 
 /// The key, or its hash if it is longer than a block, and then zeros.
-fn whole_block(key: &[u8]) -> [u8; 64]
+pub(crate) fn whole_block(key: &[u8]) -> [u8; 64]
     ensures { result ≡ specs.hmac.whole_block key.now }
 {
     let mut block = [0; 64];
