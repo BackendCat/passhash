@@ -5,7 +5,7 @@ use argon2::{Inputs, Kind, argon2};
 use blake2b::blake2b;
 use kdf::{hmac_sha256, pbkdf2_hmac_sha256, scrypt};
 use passhash::{
-    Cost, NoRandomness, Unreadable, hash, hash_with, hash_with_salt, is_below, needs_rehash, verify,
+    Cost, NoRandomness, Unreadable, hash, hash_with, hash_with_salt, is_below, needs_rehash, needs_rehash_with, verify,
     verify_within,
 };
 use sha256::sha256;
@@ -64,6 +64,10 @@ fn answer(words: &[&str]) -> String {
             return verdict(verify_within(&bytes(password), &text(stored), memory_limit, work_limit));
         }
         ("needs_rehash", [stored]) => return format!("{}", needs_rehash(&text(stored))),
+        ("needs_rehash_with", [algorithm, a, b, c, stored]) => {
+            let cost = cost(algorithm, number(a), number(b), number(c)).unwrap();
+            return format!("{}", needs_rehash_with(&text(stored), cost));
+        }
         ("is_below", [algorithm, a, b, c, stored]) => {
             let cost = cost(algorithm, number(a), number(b), number(c)).unwrap();
             return format!("{}", is_below(&text(stored), cost));

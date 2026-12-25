@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
 from Rattle.argon2.specs use argon2
 from Rattle.argon2.types use Id
 from Rattle.kdf.specs.Scrypt use scrypt
-from Rattle.passhash.specs.Cost use is_affordable, is_at_least, is_within
+from Rattle.passhash.specs.Cost use is_affordable, is_at_least, is_within, memory_of, work_of
 from Rattle.passhash.specs.Text use Reads
 from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
 from Rattle.passhash.types use
@@ -12,9 +12,9 @@ from Rattle.passhash.types use
 from Rattle.std.specs.System.Linux use Made, request
 from RattleGenerated.Prelude use Err, Ok, Result
 from RattleIntegers.Integer use pos, ℤ
-from native.Bool use eqb
+from native.Bool use eqb, leb, ltb
 from native.List use length
-from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌≢◌
 from std.Path use ◌≡◌
@@ -65,6 +65,17 @@ verdict_within password it memory_limit work_limit =
 -- What `verify` answers: the same, within 2^30 bytes of memory and 2^32 of work.
 abbrev pub verdict : (password : List ℕ) (it : stored-Stored) → Result Bool Unreadable
 verdict password it = verdict_within password it (2 ^ 30) (2 ^ 32)
+
+-- `it` is due for a new hash at this cost: neither its memory nor its work is above the new one's, and one of them is below,
+-- or its salt or hash is shorter than new ones are. So a renewal lowers neither.
+abbrev pub is_due : (it : stored-Stored) (cost : cost-Algorithm) → Bool
+is_due it cost =
+    leb (memory_of it.algorithm) (memory_of cost) && leb (work_of it.algorithm) (work_of cost)
+    && (ltb (memory_of it.algorithm) (memory_of cost) || ltb (work_of it.algorithm) (work_of cost)
+      || ltb (length it.salt) 16 || ltb (length it.hash) 32)
+
+abbrev pub IsDue : (text : List ℕ) (cost : cost-Algorithm) → Type 0
+IsDue text cost = (it : stored-Stored) × Reads text it × (is_due it cost ≡ true)
 
 -- `verify` computes the text's hash, and none of its numbers and lengths is below these.
 abbrev pub Reaches : (text : List ℕ) (least : cost-Algorithm) → Type 0

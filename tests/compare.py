@@ -411,19 +411,64 @@ def limit_cases():
                 yield f"is_below {algorithm} {spaced(least[algorithm])} {shown(text.encode())}", wanted
 
 
+RECOMMENDED = ("argon2id", (19456, 2, 1))
+
+
+def is_due(text, algorithm, numbers):
+    """Neither the memory nor the work of the text is above that of these numbers, and something of it is below."""
+    it = read(text)
+    if it is None:
+        return False
+    old, new = spent(*it[:2]), spent(algorithm, numbers)
+    return (all(mine <= its for mine, its in zip(old, new, strict=True))
+            and (old != new or len(it[2]) < 16 or len(it[3]) < 32))
+
+
 def needs_rehash_cases():
-    old = {
-        "false": [bare_text("argon2id", numbers) for numbers in ((19456, 2, 1), (19457, 2, 1), (65536, 3, 4))]
-        + [bare_text("argon2id", (19456, 2, 1), 48, 64)],
-        "true": [bare_text("argon2id", numbers) for numbers in ((19455, 2, 1), (19456, 1, 1), (65536, 1, 1))]
-        + [bare_text("argon2id", (19456, 2, 1), 15, 32), bare_text("argon2id", (19456, 2, 1), 16, 31),
-           bare_text("scrypt", (17, 8, 1)), "", bare_text("argon2id", (19456, 2, 1)) + "=",
-           # Within the format, but `verify` refuses to compute them.
-           bare_text("argon2id", (2**20 + 1, 2, 1)), bare_text("argon2id", (19456, 2**32 - 1, 1))],
+    """What other programs and standards propose, by hand. A renewal must not lower the memory or the work of any of them."""
+    argon2id = {
+        "false": [(19456, 2, 1), (19456, 2, 4), (47104, 1, 1), (65536, 1, 4), (65536, 3, 4), (102400, 2, 8), (65536, 4, 1),
+                  (2**20, 1, 1), (2**21, 1, 4), (12288, 4, 1), (12288, 100, 1), (19457, 1, 1), (8, 2**32 - 1, 1),
+                  (2**20 + 1, 2, 1), (19456, 2**32 - 1, 1), (2**32 - 1, 2**32 - 1, 255)],
+        "true": [(19455, 2, 1), (19456, 1, 1), (9728, 4, 1), (12288, 3, 1), (9216, 4, 1), (7168, 5, 1), (4096, 3, 1), (8, 1, 1)],
     }
-    for wanted, texts in old.items():
-        for text in texts:
+    scrypt = {
+        "false": [(13, 8, 10), (14, 8, 5), (14, 8, 2), (15, 8, 1), (15, 8, 3), (16, 8, 1), (16, 8, 2), (17, 8, 1), (18, 8, 1),
+                  (19, 8, 1), (20, 8, 1), (63, 1, 1)],
+        "true": [(14, 8, 1), (13, 8, 1), (13, 8, 2), (1, 1, 1)],
+    }
+    texts = {wanted: [bare_text("argon2id", numbers) for numbers in argon2id[wanted]]
+             + [bare_text("scrypt", numbers) for numbers in scrypt[wanted]] for wanted in ("false", "true")}
+    # Lengths decide between equal costs only: what is dearer stays with a short hash, what is cheaper goes with a long one.
+    texts["false"] += [bare_text("argon2id", (19456, 2, 1), 48, 64), bare_text("argon2id", (102400, 2, 8), 16, 16),
+                       bare_text("argon2id", (65536, 1, 4), 8, 12)]
+    texts["true"] += [bare_text("argon2id", (19456, 2, 1), 15, 32), bare_text("argon2id", (19456, 2, 1), 16, 31),
+                      bare_text("argon2id", (19456, 1, 1), 48, 64)]
+    # Nothing can be said of what can't be read.
+    texts["false"] += [text for text in ODD_TEXTS if read(text) is None]
+    texts["false"].append(bare_text("argon2id", (19456, 1, 1)) + "=")
+    for wanted, group in texts.items():
+        for text in group:
             yield f"needs_rehash {shown(text.encode())}", wanted
+            yield f"needs_rehash_with argon2id 19456 2 1 {shown(text.encode())}", wanted
+
+
+def needs_rehash_with_cases():
+    for _ in range(1500):
+        text = drawn_text(b"a")
+        if draw.randrange(4) == 0:
+            text = damaged(text)
+        algorithm = draw.choice(list(TEXTS))
+        # Now and then the numbers of the text itself, or its neighbours.
+        it = read(text)
+        numbers = drawn_numbers(algorithm)
+        if it and draw.randrange(3) == 0 and is_affordable(*it[:2]):
+            algorithm, numbers = it[0], it[1]
+            place = draw.randrange(3)
+            near = (*numbers[:place], numbers[place] + draw.choice([-1, 0, 1]), *numbers[place + 1 :])
+            numbers = near if read(bare_text(algorithm, near)) and is_affordable(algorithm, near) else numbers
+        wanted = "true" if is_due(text, algorithm, numbers) else "false"
+        yield f"needs_rehash_with {algorithm} {spaced(numbers)} {shown(text.encode())}", wanted
 
 
 def new_hashes(name, call, algorithm, numbers):
@@ -443,7 +488,8 @@ def new_hashes(name, call, algorithm, numbers):
 
     check(name, [(f"verify {shown(password)} {shown(text.encode())}", "yes")
                  for password, text in zip(passwords, texts, strict=True)]
-          + [(f"is_below {algorithm} {spaced(numbers)} {shown(text.encode())}", "false") for text in texts])
+          + [(f"{asked} {algorithm} {spaced(numbers)} {shown(text.encode())}", "false")
+             for text in texts for asked in ("is_below", "needs_rehash_with")])
 
 
 def without_randomness(answer):
@@ -526,7 +572,8 @@ check("hash_with_salt", hash_with_salt_cases())
 check("is_below", is_below_cases())
 check("limits", limit_cases())
 check("needs_rehash", needs_rehash_cases())
-new_hashes("hash", "hash", "argon2id", (19456, 2, 1))
+check("needs_rehash_with", needs_rehash_with_cases())
+new_hashes("hash", "hash", *RECOMMENDED)
 new_hashes("hash_with, Argon2id", "hash_with argon2id 100 3 2", "argon2id", (100, 3, 2))
 new_hashes("hash_with, scrypt", "hash_with scrypt 4 8 2", "scrypt", (4, 8, 2))
 failing_randomness()

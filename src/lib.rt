@@ -45,7 +45,7 @@ pub fn hash(password: &[u8]) -> Result<String, NoRandomness>
 
 /// The text to store for a password, at a cost of your own and with a new random salt.
 ///
-/// Whoever uses this asks `is_below` with the same cost, not `needs_rehash`.
+/// Whoever uses this asks `needs_rehash_with` for the same cost, not `needs_rehash`.
 #[partial]
 #[unconfined]
 #[never_panics]
@@ -116,17 +116,41 @@ pub fn verify_within(
     Ok(is_same(&key, &it.hash))
 }
 
-/// Whether to replace a stored text at the next login: it `is_below` what `hash` makes now.
+/// Whether to replace a stored text by a new one of `hash` at the next login.
+///
+/// The new one then takes at least as much memory and as much work, and more of one, or has a longer salt or hash. A text
+/// that takes more memory or more work than `hash` is left alone, and so is one that can't be read.
 pub fn needs_rehash(stored: &str) -> bool
-    ensures { result ≡ false ↔ specs.Reaches stored.now specs.recommended }
+    ensures due { result ≡ true → specs.IsDue stored.now specs.recommended }
+    ensures value {
+        (it : types.stored-Stored) → specs.Reads stored.now it → result ≡ specs.is_due it specs.recommended
+    }
 {
-    is_below(stored, Cost::recommended())
+    needs_rehash_with(stored, Cost::recommended())
+}
+
+/// `needs_rehash` for texts of `hash_with` at this cost.
+pub fn needs_rehash_with(stored: &str, cost: Cost) -> bool
+    ensures due { result ≡ true → specs.IsDue stored.now cost.algorithm }
+    ensures value {
+        (it : types.stored-Stored) → specs.Reads stored.now it → result ≡ specs.is_due it cost.algorithm
+    }
+{
+    let Some(it) = stored::read(stored) else { return false };
+    let (old, new) = (it.algorithm, cost.algorithm());
+    let (old_memory, old_work) = (old.memory(), old.work());
+    let (new_memory, new_work) = (new.memory(), new.work());
+
+    let is_dearer = old_memory > new_memory || old_work > new_work;
+    let is_lower = old_memory < new_memory || old_work < new_work || it.salt.len() < 16 || it.hash.len() < 32;
+    !is_dearer && is_lower
 }
 
 /// Whether a stored text is below `cost` in one of its numbers or has a shorter salt or hash than `hash` makes.
 ///
-/// Also true if it is of another algorithm, or if `verify` gives an error for it. It compares number by number and ranks
-/// nothing: a text with more memory and one pass less is below too.
+/// Also true if it is of another algorithm, or if `verify` gives an error for it. So `false` says that a text reaches a
+/// least cost. It compares number by number: a text with more memory and one pass less is below too. To decide on a
+/// renewal, ask `needs_rehash_with`.
 pub fn is_below(stored: &str, cost: Cost) -> bool
     ensures { result ≡ false ↔ specs.Reaches stored.now cost.algorithm }
 {

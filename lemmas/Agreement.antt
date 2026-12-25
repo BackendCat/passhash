@@ -1,16 +1,23 @@
 -- What follows from the promises of the calls together.
 
 from Prim.Native.Nat use ℕ, ◌^◌
-from Rattle.passhash.specs.Calls use IsHash, computed, is_same, verdict, verdict_within
-from Rattle.passhash.specs.Cost use is_affordable, is_within
+from Rattle.passhash.specs.Calls use IsHash, Reaches, computed, is_due, is_same, verdict, verdict_within
+from Rattle.passhash.specs.Cost use is_affordable, is_at_least, is_within, memory_of, work_of
 from Rattle.passhash.specs.Lemmas.Bytes use list_same, same_list
 from Rattle.passhash.specs.Text use Reads
+from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
 from Rattle.passhash.types use TooCostly, Unreadable, cost-Algorithm, stored-Stored
 from RattleGenerated.Prelude use Err, Ok, Result
+from native.Bool use leb, ltb
 from native.List use length
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- With equal costs and full lengths nothing is below.
+nothing_below : (memory work : ℕ)
+    → (leb memory memory && leb work work && (ltb memory memory || ltb work work || ltb 16 16 || ltb 32 32)) ≡ false
+nothing_below memory work = grind
 
 -- The password that a text was made of is accepted, if the limits allow the text: the answer is the verdict on whatever the
 -- text stands for.
@@ -51,3 +58,37 @@ pub accepted_password : (password : List ℕ) (it : stored-Stored)
     → verdict password it ≡ Ok true
     → computed password it.salt it.algorithm (length it.hash) ≡ it.hash
 accepted_password password it = accepted_password_within password it (2 ^ 30) (2 ^ 32)
+
+-- ---- Renewing
+
+-- What a call has just made at some cost is not due at that cost, so no login renews for ever.
+pub new_text_is_kept : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ)
+    → IsHash password salt algorithm text
+    → (it : stored-Stored) × Reads text it × (is_due it algorithm ≡ false)
+new_text_is_kept password salt algorithm text
+      (it, reads, same_algorithm, same_salt, _, salt_length, hash_length) =
+    (it, reads,
+      rw (same_algorithm, same_salt, salt_length, hash_length) (nothing_below (memory_of algorithm) (work_of algorithm)))
+
+is_at_least_itself : (algorithm : cost-Algorithm) → is_at_least algorithm algorithm ≡ true
+is_at_least_itself (Argon2id memory passes lanes) = grind
+is_at_least_itself (Scrypt log_n r p) = grind
+
+-- And it is not below that cost.
+pub new_text_reaches : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ)
+    → is_affordable algorithm ≡ true
+    → IsHash password salt algorithm text
+    → Reaches text algorithm
+new_text_reaches password salt algorithm text affordable
+      (it, reads, same_algorithm, same_salt, _, salt_length, hash_length) =
+    (it, reads, ap is_affordable same_algorithm ∙ affordable,
+      ap (λ mine. is_at_least mine algorithm) same_algorithm ∙ is_at_least_itself algorithm,
+      omega only (ap length same_salt ∙ salt_length), omega only hash_length)
+
+-- Two servers with different costs don't replace each other's texts in turn: if the text `old`, made at one cost, is due at
+-- another, the text `new` that replaces it is not due at the first.
+pub no_return : (old new : stored-Stored)
+    → (length old.salt ≡ 16) × (length old.hash ≡ 32)
+    → is_due old new.algorithm ≡ true
+    → is_due new old.algorithm ≡ false
+no_return old new (salt_length, hash_length) due = grind only (salt_length, hash_length, due)
