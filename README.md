@@ -64,7 +64,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 ```
 
-The program around it can import a scrypt hash from another program, and the first login renews it. Lines with `>` are typed:
+[The program around it](examples/accounts/src/main.rt) can import a scrypt hash from another program, and the first login renews it. Lines with `>` are typed:
 
 ```text
 > import bob $scrypt$ln=14,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs
