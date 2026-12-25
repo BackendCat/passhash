@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 - 2026-12-25
+
+Renewing never weakens a text, and nobody is locked out by a limit. [docs/guarantees.md](docs/guarantees.md) lists all promises now, and what holds each.
+
+- **`needs_rehash` is true only if a new text takes at least as much memory and work as the stored one,** and is above it in one of them or has a longer salt or
+  hash. Before, it was also true for texts that cost more, so a login replaced 64 MiB with one pass, as Go programs write them, by 19 MiB with two, and
+  scrypt with ln=17 too. It is false now for a text that can't be read or is over a limit. Its contract says this by `IsDue` and `is_due`, not by `Reaches`.
+- `needs_rehash_with(stored, cost)` asks the same for a cost of your own. Use it beside `hash_with`, where the README named `is_below` before.
+  `is_below` is as it was: it checks that a text reaches a cost in each number.
+- `verify_within(password, stored, memory_limit, work_limit)` is `verify` with your own limits, for small servers, and for RFC 9106's first choice or scrypt with ln=20.
+- `kdf::scrypt` takes more than 1 GiB: its `requires valid` has `4 * r * p < 2 ^ 32` in place of the memory, and the new `requires memory` stands at 2^64 bytes.
+  All that it took before is still taken, but a proof that calls it may have to name the new parts.
+- Lemmas: a text that was just made is not due and not below its cost, and two servers with different costs don't replace each other's texts in turn.
+- Texts by 0.1.0 are in the tests, and every later version has to accept them. A script checks the machine code that compares two hashes.
+- The documentation says that a scrypt text takes a second password, as in every other program, how long a text is, and how long the limits take.
+
 ## 0.1.0 - 2026-12-25
 
 The first version.
