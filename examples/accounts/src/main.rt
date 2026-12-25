@@ -6,8 +6,8 @@
 //!     login NAME PASSWORD
 //!     show NAME
 //!
-//! `import` takes a text that another program made. If it is below today's cost, the next login that succeeds replaces it,
-//! which `show` shows.
+//! `import` takes a text that another program made. If it costs less than a new one, the next login that succeeds replaces
+//! it, which `show` shows.
 //! In a server, only its operator can `import` and `show`. The reason why a stored text gives no answer goes to standard
 //! error, and the user only learns that the login failed.
 
