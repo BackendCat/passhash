@@ -1,10 +1,10 @@
 //! Runs one call for each line of its input, `CALL ARGUMENT..`, and prints the result, so that a script can compare it
-//! with another implementation. Bytes are written in hexadecimal, with `-` for none.
+//! with another implementation. For tests only: it panics at input that it does not know. Bytes are written in hexadecimal, with `-` for none.
 
 use argon2::{Inputs, Kind, argon2};
 use blake2b::blake2b;
 use kdf::{hmac_sha256, pbkdf2_hmac_sha256, scrypt};
-use passhash::{Cost, Unreadable, hash, hash_with, is_weaker, needs_rehash, verify};
+use passhash::{Cost, NoRandomness, Unreadable, hash, hash_with, hash_with_salt, is_below, needs_rehash, verify};
 use sha256::sha256;
 use std::io;
 
@@ -43,11 +43,15 @@ fn answer(words: &[&str]) -> String {
             let (n, r, p) = (number(n) as usize, number(r) as usize, number(p) as usize);
             scrypt(&bytes(password), &bytes(salt), n, r, p, number(count) as usize)
         }
-        ("hash", [password]) => return hash(&bytes(password)).unwrap(),
-        ("hash_with", [algorithm, a, b, c, password, salt]) => {
+        ("hash", [password]) => return new_text(hash(&bytes(password))),
+        ("hash_with", [algorithm, a, b, c, password]) => {
+            let cost = cost(algorithm, number(a), number(b), number(c)).unwrap();
+            return new_text(hash_with(&bytes(password), cost));
+        }
+        ("hash_with_salt", [algorithm, a, b, c, password, salt]) => {
             let salt = *bytes(salt).first_chunk::<16>().unwrap();
             return match cost(algorithm, number(a), number(b), number(c)) {
-                Some(cost) => hash_with(&bytes(password), &salt, cost),
+                Some(cost) => hash_with_salt(&bytes(password), &salt, cost),
                 None => String::from("refused"),
             };
         }
@@ -60,13 +64,21 @@ fn answer(words: &[&str]) -> String {
             });
         }
         ("needs_rehash", [stored]) => return format!("{}", needs_rehash(&text(stored))),
-        ("is_weaker", [algorithm, a, b, c, stored]) => {
+        ("is_below", [algorithm, a, b, c, stored]) => {
             let cost = cost(algorithm, number(a), number(b), number(c)).unwrap();
-            return format!("{}", is_weaker(&text(stored), cost));
+            return format!("{}", is_below(&text(stored), cost));
         }
         _ => return format!("unknown: {}", words[0]),
     };
     hex(&result)
+}
+
+#[unconfined]
+fn new_text(made: Result<String, NoRandomness>) -> String {
+    match made {
+        Ok(text) => text,
+        Err(NoRandomness) => String::from("no randomness"),
+    }
 }
 
 #[unconfined]

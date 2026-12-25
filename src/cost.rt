@@ -2,7 +2,7 @@
 
 /// The most bytes of memory that the blocks of one hash may take together.
 ///
-/// Less than 16 KiB more go to short buffers, and Argon2id makes one copy of the password.
+/// A few KiB more go to short buffers, and Argon2id makes one copy of the password.
 pub const MEMORY_LIMIT: u64 = 1 << 30;
 
 /// The most bytes that one hash may mix, which bounds its time: a few seconds. What scrypt hashes with SHA-256 counts too.

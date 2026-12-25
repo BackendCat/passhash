@@ -6,11 +6,13 @@ takes a secret and associated data too.
 """
 
 import base64
+import ctypes
 import hashlib
 import hmac
 import pathlib
 import random
 import re
+import struct
 import subprocess
 import sys
 
@@ -36,21 +38,21 @@ def spaced(numbers):
     return " ".join(str(number) for number in numbers)
 
 
-def answers(lines):
+def answers(lines, **options):
     text = "".join(line + "\n" for line in lines)
-    run = subprocess.run([DRIVER], input=text, capture_output=True, text=True)
+    run = subprocess.run([DRIVER], input=text, capture_output=True, text=True, **options)
     if run.returncode != 0:
         sys.exit(f"the driver ended with {run.returncode}")
-    return run.stdout.splitlines()
+    found = run.stdout.splitlines()
+    if len(found) != len(lines):
+        sys.exit(f"{len(found)} answers to {len(lines)} lines, the first of which is\n  {lines[0][:400]}")
+    return found
 
 
 def check(name, cases):
     cases = list(cases)
     lines = [line for line, _ in cases]
-    got = answers(lines)
-    if len(got) != len(lines):
-        sys.exit(f"{name}: {len(got)} answers to {len(lines)} lines")
-    for (line, wanted), found in zip(cases, got):
+    for (line, wanted), found in zip(cases, answers(lines), strict=True):
         if found != wanted:
             sys.exit(f"{name}: seed {SEED}\n  {line[:400]}\n  wanted {wanted}\n  found  {found}")
     print(f"{name}: {len(cases)} cases agree")
@@ -168,11 +170,11 @@ def read(text):
     if found := SCRYPT.fullmatch(text):
         algorithm = "scrypt"
         log_n, r, p = numbers = tuple(int(number) for number in found.groups()[:3])
-        valid = 1 <= log_n < 64 and 1 <= r < 2**32 and 1 <= p < 2**32
+        valid = 1 <= log_n < 64 and 1 <= r < 2**32 and 1 <= p < 2**32 and 4 * r * p < 2**32
     elif found := ARGON2ID.fullmatch(text):
         algorithm = "argon2id"
         memory, passes, lanes = numbers = tuple(int(number) for number in found.groups()[:3])
-        valid = 1 <= passes < 2**32 and 1 <= lanes < 2**24 and 8 * lanes <= memory < 2**32
+        valid = 1 <= passes < 2**32 and 1 <= lanes <= 255 and 8 * lanes <= memory < 2**32
     else:
         return None
     salt, key = (from_base64(part) for part in found.groups()[3:])
@@ -182,12 +184,12 @@ def read(text):
 
 
 def spent(algorithm, numbers):
-    """The bytes of memory that a hash takes, and those that it mixes."""
+    """The bytes of memory that the blocks of a hash take, and those that it mixes."""
     if algorithm == "argon2id":
         memory, passes, _ = numbers
         return 1024 * memory, 1024 * memory * passes
     log_n, r, p = numbers
-    return 128 * r * (2**log_n + p), 256 * r * 2**log_n * p
+    return 128 * r * (2**log_n + 2 * p + 2), 128 * r * p * (2 * 2**log_n + 32)
 
 
 def is_affordable(algorithm, numbers):
@@ -259,6 +261,8 @@ ODD_TEXTS = [
     "$scrypt$ln=24,r=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$scrypt$ln=23,r=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$scrypt$ln=17,r=8,p=17$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$scrypt$ln=1,r=32768,p=32768$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$scrypt$ln=1,r=32768,p=32767$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$scrypt$ln=1,r=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAAA",
     "$scrypt$ln=1,r=1,p=1$c2FsdHNhbHR$AAAAAAAAAAAAAAAA",
     "$scrypt$ln=1,p=1,r=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
@@ -273,6 +277,11 @@ ODD_TEXTS = [
     "$argon2id$v=19$m=1048577,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$argon2id$v=19$m=65536,t=65,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$argon2id$v=19$m=4294967295,t=4294967295,p=16777215$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=4294967295,t=1,p=255$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=4294967295,t=1,p=256$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    f"$argon2id$v=19$m=4294967295,t=4294967295,p=255${'A' * 64}${'A' * 86}",
+    f"$argon2id$v=19$m=4294967295,t=4294967295,p=255${'A' * 64}${'A' * 87}",
+    f"$argon2id$v=19$m=8,t=1,p=1${'A' * 64}${'A' * 100_000}",
     "$argon2id$v=19$m=4294967295,t=1,p=16777216$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$argon2id$v=19$m=4294967295,t=1,p=536870912$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$argon2id$v=19$m=4294967304,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
@@ -299,47 +308,167 @@ def verify_cases():
             yield f"verify {shown(password)} {shown(changed.encode())}", verdict(password, changed)
 
 
-def hash_with_cases():
+def hash_with_salt_cases():
     for _ in range(600):
         password, salt = draw.randbytes(draw.randrange(100)), draw.randbytes(16)
         algorithm = draw.choice(list(TEXTS))
         numbers = drawn_numbers(algorithm)
-        yield (f"hash_with {algorithm} {spaced(numbers)} {shown(password)} {salt.hex()}",
+        yield (f"hash_with_salt {algorithm} {spaced(numbers)} {shown(password)} {salt.hex()}",
                TEXTS[algorithm](password, salt, *numbers))
     refused = {
         "scrypt": [(0, 1, 1), (1, 0, 1), (1, 1, 0), (64, 1, 1), (24, 1, 1), (17, 8, 17), (1, 2**32 - 1, 2**32 - 1)],
         "argon2id": [(7, 1, 1), (8, 0, 1), (8, 1, 0), (8, 1, 2), (2**20 + 1, 1, 1), (2**16, 65, 1),
-                     (2**32 - 1, 2**32 - 1, 2**24 - 1), (2**32 - 1, 1, 2**24), (2**32 - 1, 1, 2**29)],
+                     (2**32 - 1, 2**32 - 1, 2**24 - 1), (2**32 - 1, 1, 2**24), (2**32 - 1, 1, 2**29), (2048, 1, 256)],
     }
     for algorithm, all_numbers in refused.items():
         for numbers in all_numbers:
-            yield f"hash_with {algorithm} {spaced(numbers)} 61 {'00' * 16}", "refused"
+            yield f"hash_with_salt {algorithm} {spaced(numbers)} 61 {'00' * 16}", "refused"
 
 
-def weaker_cases():
+def bare_text(algorithm, numbers, salt_size=16, count=32):
+    """A text whose hash belongs to no password, where only its form matters."""
+    names = {"scrypt": "$scrypt$ln={},r={},p={}", "argon2id": "$argon2id$v=19$m={},t={},p={}"}
+    return f"{names[algorithm].format(*numbers)}${to_base64(bytes(salt_size))}${to_base64(bytes(count))}"
+
+
+def reaches(text, algorithm, least):
+    it = read(text)
+    return bool(it and is_affordable(*it[:2]) and it[0] == algorithm and len(it[2]) >= 16 and len(it[3]) >= 32
+                and all(a >= b for a, b in zip(it[1], least)))
+
+
+def is_below_cases():
     for _ in range(600):
         text = drawn_text(b"a")
         if draw.randrange(4) == 0:
             text = damaged(text)
         algorithm = draw.choice(list(TEXTS))
         least = drawn_numbers(algorithm)
-        it = read(text)
-        strong = (it and it[0] == algorithm and len(it[2]) >= 16 and len(it[3]) >= 32
-                  and all(a >= b for a, b in zip(it[1], least)))
-        yield f"is_weaker {algorithm} {spaced(least)} {shown(text.encode())}", "false" if strong else "true"
+        wanted = "false" if reaches(text, algorithm, least) else "true"
+        yield f"is_below {algorithm} {spaced(least)} {shown(text.encode())}", wanted
 
 
-def hashes():
-    """`hash` draws a new salt each time, and `verify` takes what it gives."""
+def limit_cases():
+    """The last number that is within the limits, and the next one. `is_below` computes no hash."""
+    least = {"scrypt": (1, 1, 1), "argon2id": (8, 1, 1)}
+    edges = [("argon2id", (2**20, passes, 1), 1) for passes in (1, 2, 4)]
+    edges += [("argon2id", (2**20, 1, 1), 0), ("argon2id", (2**16, 1, 1), 1)]
+    for _ in range(200):
+        edges.append(("scrypt", (draw.randrange(1, 23), draw.choice([1, 2, 8, 100, 1000, 30000]), 1), draw.choice([1, 2])))
+        edges.append(("argon2id", (draw.randrange(8, 2**20), 1, 1), 1))
+    for algorithm, numbers, place in edges:
+        def at(number):
+            return (*numbers[:place], number, *numbers[place + 1 :])
+
+        within, above = 0, 2**32
+        while above - within > 1:
+            middle = (within + above) // 2
+            within, above = (middle, above) if is_affordable(algorithm, at(middle)) else (within, middle)
+        for number, wanted in ((within, "false"), (above, "true")):
+            if number > 0:
+                text = bare_text(algorithm, at(number))
+                yield f"is_below {algorithm} {spaced(least[algorithm])} {shown(text.encode())}", wanted
+
+
+def needs_rehash_cases():
+    old = {
+        "false": [bare_text("argon2id", numbers) for numbers in ((19456, 2, 1), (19457, 2, 1), (65536, 3, 4))]
+        + [bare_text("argon2id", (19456, 2, 1), 48, 64)],
+        "true": [bare_text("argon2id", numbers) for numbers in ((19455, 2, 1), (19456, 1, 1), (65536, 1, 1))]
+        + [bare_text("argon2id", (19456, 2, 1), 15, 32), bare_text("argon2id", (19456, 2, 1), 16, 31),
+           bare_text("scrypt", (17, 8, 1)), "", bare_text("argon2id", (19456, 2, 1)) + "=",
+           # Within the format, but `verify` refuses to compute them.
+           bare_text("argon2id", (2**20 + 1, 2, 1)), bare_text("argon2id", (19456, 2**32 - 1, 1))],
+    }
+    for wanted, texts in old.items():
+        for text in texts:
+            yield f"needs_rehash {shown(text.encode())}", wanted
+
+
+def new_hashes(name, call, algorithm, numbers):
+    """Each text has just these numbers and lengths and a salt of its own, and both sides accept its password."""
     passwords = [draw.randbytes(size) for size in (0, 1, 8, 72, 200)] * 2
-    texts = answers([f"hash {shown(password)}" for password in passwords])
-    if len({text.split("$")[-2] for text in texts}) != len(texts):
-        sys.exit(f"hash: a salt came twice\n  {texts}")
-    for password, text in zip(passwords, texts):
+    texts = answers([f"{call} {shown(password)}" for password in passwords])
+    salts = set()
+    for password, text in zip(passwords, texts, strict=True):
+        it = read(text)
+        if it is None or it[:2] != (algorithm, numbers) or (len(it[2]), len(it[3])) != (16, 32):
+            sys.exit(f"{name}: not the text that was asked for\n  {text}")
         if verdict(password, text) != "yes":
-            sys.exit(f"hash: another implementation refuses\n  {shown(password)} {text}")
-    check("hash", [(f"verify {shown(password)} {shown(text.encode())}", "yes") for password, text in zip(passwords, texts)]
-          + [(f"needs_rehash {shown(text.encode())}", "false") for text in texts])
+            sys.exit(f"{name}: another implementation refuses\n  {shown(password)} {text}")
+        salts.add(it[2])
+    if len(salts) != len(passwords):
+        sys.exit(f"{name}: a salt came twice\n  {texts}")
+
+    check(name, [(f"verify {shown(password)} {shown(text.encode())}", "yes")
+                 for password, text in zip(passwords, texts, strict=True)]
+          + [(f"is_below {algorithm} {spaced(numbers)} {shown(text.encode())}", "false") for text in texts])
+
+
+def without_randomness(answer):
+    """Has the kernel answer `getrandom` with -`answer` in this process and in what it starts."""
+    def instruction(code, jump_true, jump_false, value):
+        return struct.pack("HBBI", code, jump_true, jump_false, value)
+
+    load_word, jump_if_equal, give = 0x20, 0x15, 0x06
+    getrandom, allow, error = 318, 0x7FFF0000, 0x00050000
+    program = ctypes.create_string_buffer(b"".join([
+        instruction(load_word, 0, 0, 0),
+        instruction(jump_if_equal, 0, 1, getrandom),
+        instruction(give, 0, 0, error | answer),
+        instruction(give, 0, 0, allow),
+    ]))
+    libc = ctypes.CDLL(None, use_errno=True)
+    no_new_privileges, set_seccomp, by_filter = 38, 22, 2
+
+    def install():
+        # Made here, so that `program` lives as long as its address is needed.
+        filter_program = ctypes.create_string_buffer(struct.pack("HxxxxxxP", 4, ctypes.addressof(program)))
+        if (libc.prctl(no_new_privileges, 1, 0, 0, 0) != 0
+                or libc.prctl(set_seccomp, by_filter, ctypes.byref(filter_program), 0, 0) != 0):
+            raise OSError(ctypes.get_errno(), "no filter for system calls")
+
+    return install
+
+
+def failing_randomness():
+    calls = ["hash 61", "hash_with scrypt 1 1 1 61", "hash_with argon2id 8 1 1 61"]
+    for error in (0, 1, 11):
+        for call, found in zip(calls, answers(calls, preexec_fn=without_randomness(error)), strict=True):
+            if found != "no randomness":
+                sys.exit(f"{call}: getrandom answered -{error}, and this came out\n  {found}")
+    print("no randomness: 9 cases agree")
+
+
+def peak_memory(line):
+    """The most KiB that the driver has held after answering this one line. The kernel's count is up to some 100 off."""
+    return min(measured_memory(line) for _ in range(3))
+
+
+def measured_memory(line):
+    with subprocess.Popen([DRIVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as run:
+        run.stdin.write(line + "\n")
+        run.stdin.flush()
+        run.stdout.readline()
+        status = pathlib.Path(f"/proc/{run.pid}/status").read_text()
+    return int(re.search(r"VmHWM:\s+(\d+) kB", status)[1])
+
+
+def memory():
+    """The memory that `spent` gives is what a hash takes. SHA-256 of the same password shows what the driver takes."""
+    slack = 256
+    cases = [("scrypt", (14, 8, 1), 1), ("scrypt", (1, 1024, 128), 1), ("scrypt", (1, 8, 8192), 1),
+             ("scrypt", (10, 64, 16), 1), ("argon2id", (65536, 1, 1), 1), ("argon2id", (65536, 1, 5), 1),
+             ("argon2id", (8, 1, 1), 2**22)]
+    for algorithm, numbers, size in cases:
+        password = "61" * size
+        copies = size if algorithm == "argon2id" else 0
+        allowed = (spent(algorithm, numbers)[0] + copies) // 1024 + slack
+        taken = (peak_memory(f"hash_with_salt {algorithm} {spaced(numbers)} {password} {'00' * 16}")
+                 - peak_memory(f"sha256 {password}"))
+        if taken > allowed:
+            sys.exit(f"memory: {algorithm} {numbers} took {taken} KiB, and {allowed} are allowed")
+    print(f"memory: {len(cases)} cases agree")
 
 
 check("vectors", vectors())
@@ -351,6 +480,12 @@ check("scrypt", scrypt_cases())
 check("argon2", argon2_cases())
 check("argon2 with a secret", argon2_with_secret_cases())
 check("verify", verify_cases())
-check("hash_with", hash_with_cases())
-check("is_weaker", weaker_cases())
-hashes()
+check("hash_with_salt", hash_with_salt_cases())
+check("is_below", is_below_cases())
+check("limits", limit_cases())
+check("needs_rehash", needs_rehash_cases())
+new_hashes("hash", "hash", "argon2id", (19456, 2, 1))
+new_hashes("hash_with, Argon2id", "hash_with argon2id 100 3 2", "argon2id", (100, 3, 2))
+new_hashes("hash_with, scrypt", "hash_with scrypt 4 8 2", "scrypt", (4, 8, 2))
+failing_randomness()
+memory()
