@@ -9,6 +9,7 @@ from Rattle.passhash.crate.needs use
     base64-to_base64-loop-rest-preserved-goal, base64-to_base64-returns-goal,
     is_same-loop-i-preserved-goal, is_same-returns-goal, is_same-returns-then-len-len-goal,
     computed-scrypt-requires-clause-valid-goal, cost-impl-Algorithm-is_affordable-overflow_add-n-goal,
+    cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal, cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal,
     cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt-goal,
     cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal, cost-impl-Algorithm-is_affordable-returns-goal, hash_with-returns-goal,
     stored-parse-returns-goal,
@@ -282,7 +283,21 @@ pub cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt {𝓁} :
 cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt known =
     let it = known.in-Scrypt in
     let few = few_blocks it.log_n known.if-log_n-ge24.is in
-    rw few.1 (memory_fits (2 ^ it.log_n) it.r it.p few.0 known.ranges-r.r known.ranges-p.p)
+    rw few.1 (memory_fits (2 ^ it.log_n) it.r it.p few.0 known.ranges-r.r known.ranges-p.p).0
+
+pub cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt {𝓁} :
+    cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal {𝓁}
+cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt known =
+    let it = known.in-Scrypt in
+    let few = few_blocks it.log_n known.if-log_n-ge24.is in
+    rw few.1 (omega only (few.0, known.ranges-p.p))
+
+pub cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3 {𝓁} :
+    cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal {𝓁}
+cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3 known =
+    let it = known.in-Scrypt in
+    let few = few_blocks it.log_n known.if-log_n-ge24.is in
+    rw few.1 (memory_fits (2 ^ it.log_n) it.r it.p few.0 known.ranges-r.r known.ranges-p.p).1
 
 pub cost-impl-Algorithm-is_affordable-returns {𝓁} : cost-impl-Algorithm-is_affordable-returns-goal {𝓁}
 cost-impl-Algorithm-is_affordable-returns known = elim known.match-self.branch [

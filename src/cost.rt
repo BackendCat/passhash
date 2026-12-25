@@ -1,9 +1,11 @@
 //! What a hash costs to compute, and the most that this crate spends on one.
 
-/// The most bytes of memory that one hash may take.
+/// The most bytes of memory that the blocks of one hash may take together.
+///
+/// Less than 16 KiB more go to short buffers, and Argon2id makes one copy of the password.
 pub const MEMORY_LIMIT: u64 = 1 << 30;
 
-/// The most bytes that one hash may mix, which bounds its time: a few seconds.
+/// The most bytes that one hash may mix, which bounds its time: a few seconds. What scrypt hashes with SHA-256 counts too.
 pub const WORK_LIMIT: u64 = 1 << 32;
 
 /// An algorithm with its numbers, as a stored text gives them.
@@ -15,15 +17,20 @@ pub(crate) enum Algorithm {
 }
 
 impl Algorithm {
-    /// Whether the numbers are in the ranges of the algorithm's standard.
+    /// Whether the numbers are in the ranges of the algorithm's standard, and Argon2id's lanes in that of the PHC format.
+    ///
+    /// Any power of two above 1 is taken for scrypt's N, as RustCrypto does. RFC 7914 also wants N < 2^(16 * r), and
+    /// OpenSSL refuses the others.
     pub(crate) fn is_valid(self) -> bool
         ensures { result ≡ specs.is_valid self }
     {
         match self {
             Algorithm::Argon2id { memory, passes, lanes } => {
-                1 <= passes && 1 <= lanes && lanes < 1 << 24 && 8 * lanes <= memory
+                1 <= passes && 1 <= lanes && lanes <= 255 && 8 * lanes <= memory
             }
-            Algorithm::Scrypt { log_n, r, p } => 1 <= log_n && log_n < 64 && 1 <= r && 1 <= p,
+            Algorithm::Scrypt { log_n, r, p } => {
+                1 <= log_n && log_n < 64 && 1 <= r && 1 <= p && 4 * r as u128 * (p as u128) < 1 << 32
+            }
         }
     }
 
@@ -44,7 +51,9 @@ impl Algorithm {
                 }
 
                 let (n, r, p) = (1u128 << log_n, r as u128, p as u128);
-                128 * r * (n + p) <= memory_limit && 256 * r * n * p <= work_limit
+                // Behind the table there are the blocks before and after the mixing, and two that are mixed.
+                // PBKDF2 takes about as long for a block as sixteen of its 2 N turns do.
+                128 * r * (n + 2 * p + 2) <= memory_limit && 256 * r * p * (n + 16) <= work_limit
             }
         }
     }
@@ -82,7 +91,8 @@ impl Cost {
         Cost { algorithm: Algorithm::Argon2id { memory: 19456, passes: 2, lanes: 1 } }
     }
 
-    /// Argon2id with `memory` KiB, `passes` over it and `lanes`. `None` if RFC 9106 rules a number out or a limit is passed.
+    /// Argon2id with `memory` KiB, `passes` over it and `lanes`. `None` if RFC 9106 rules a number out, a limit is
+    /// passed, or there are more than 255 lanes, which a PHC string cannot say.
     ///
     /// The lanes are computed one after another, so more of them make nothing faster.
     pub fn argon2id(memory: u32, passes: u32, lanes: u32) -> Option<Cost>
@@ -92,6 +102,8 @@ impl Cost {
     }
 
     /// scrypt with `2^log_n` blocks of `128 * r` bytes, `p` times. `None` if a number is 0 or a limit is passed.
+    ///
+    /// OpenSSL takes `log_n` only below `16 * r`, and this takes it above too.
     pub fn scrypt(log_n: u32, r: u32, p: u32) -> Option<Cost>
         ensures { specs.IsCost (types.cost-Algorithm.Scrypt log_n r p) result }
     {

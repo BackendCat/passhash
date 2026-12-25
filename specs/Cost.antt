@@ -9,21 +9,23 @@ from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
 -- Argon2id: RFC 9106, section 3.1. scrypt: RFC 7914, section 6, where N is a power of two above 1, and its exponent is
--- stored.
+-- stored. RFC 7914 also wants N < 2^(16 r), and this takes N above that too. A PHC string has at most 255 lanes, and the
+-- standard takes up to 2^24 - 1.
 abbrev pub is_valid : cost-Algorithm → Bool
 is_valid (Argon2id memory passes lanes) =
-    leb 1 passes && ltb passes (2 ^ 32) && leb 1 lanes && ltb lanes (2 ^ 24) && leb (8 * lanes) memory
+    leb 1 passes && ltb passes (2 ^ 32) && leb 1 lanes && leb lanes 255 && leb (8 * lanes) memory
     && ltb memory (2 ^ 32)
 is_valid (Scrypt log_n r p) =
-    leb 1 log_n && ltb log_n 64 && leb 1 r && ltb r (2 ^ 32) && leb 1 p && ltb p (2 ^ 32)
+    leb 1 log_n && ltb log_n 64 && leb 1 r && ltb r (2 ^ 32) && leb 1 p && ltb p (2 ^ 32) && ltb (4 * r * p) (2 ^ 32)
 
 -- At most 2^30 bytes of memory, and at most 2^32 bytes to be mixed. Argon2id takes blocks of 1024 bytes and mixes each once
--- in a pass. scrypt has a table and blocks, and mixes 2 N p times a block of 128 r bytes.
+-- in a pass. scrypt's blocks have 128 r bytes. It holds a table of N, the p before the mixing, the p after it, and two more.
+-- It mixes 2 N for each of the p, and hashing one with PBKDF2 counts as 32.
 abbrev pub is_affordable : cost-Algorithm → Bool
 is_affordable (Argon2id memory passes lanes) =
     leb (1024 * memory) (2 ^ 30) && leb (1024 * memory * passes) (2 ^ 32)
 is_affordable (Scrypt log_n r p) =
-    leb (128 * r * (2 ^ log_n + p)) (2 ^ 30) && leb (2 * (128 * r) * 2 ^ log_n * p) (2 ^ 32)
+    leb (128 * r * (2 ^ log_n + 2 * p + 2)) (2 ^ 30) && leb (128 * r * p * (2 * 2 ^ log_n + 32)) (2 ^ 32)
 
 -- OWASP Password Storage Cheat Sheet, as of December 2026.
 abbrev pub recommended : cost-Algorithm
