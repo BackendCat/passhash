@@ -1,105 +1,143 @@
 # passhash
 
-Stores passwords as one text and checks them later, for [Rattle](https://github.com/anthropics/rattle) programs on x86-64 Linux. New hashes use Argon2id, and scrypt texts are read too. Both algorithms are proved to compute what RFC 9106 and RFC 7914 define.
+Stores the passwords of a web app or server as [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) hashes, checks them at login, and says when a stored one is due for renewal. For [Rattle](https://github.com/anthropics/rattle) programs. What it computes is proved equal to a definition of Argon2id and scrypt, written out in [specs](specs) beside the RFCs.
 
-Nobody has audited this library. See [what is not proved](#what-is-not-proved) before you use it.
+> [!WARNING]
+> Nobody has audited this library, and Rattle is a research preview. Read [what is not proved](#what-is-not-proved) before you store real passwords with it.
 
-## Use
+## Example
 
-From [examples/accounts](examples/accounts/src/main.rt), a program that registers, logs in, and replaces a weaker text at the next login:
+This is all that a server needs, from [examples/accounts](examples/accounts/src/passwords.rt):
 
+<!-- example: examples/accounts/src/passwords.rt 3-37 -->
 ```rust
 use passhash::{hash, needs_rehash, verify};
 
-#[unconfined]
-fn log_in(stored: &mut String, password: &str) -> &'static str {
-    if password.len() > LONGEST {
-        return "wrong name or password";
-    }
-    match verify(password.as_bytes(), stored) {
-        Ok(true) => {}
-        Ok(false) => return "wrong name or password",
-        Err(_) => return "the stored text is damaged",
-    }
+/// The most bytes of a password. Without a limit, a visitor can send gigabytes to be hashed.
+const LONGEST: usize = 1024;
 
-    // Only now is the password at hand to be hashed again.
-    if needs_rehash(stored) && let Some(new) = new_text(password) {
-        *stored = new;
-        return "welcome, and the stored text is new";
-    }
-    "welcome"
-}
-
-/// `None` if the password is too long, or if the system has no random bytes.
+/// The text to store. `None` if the password is too long, or if the system has no random bytes.
 #[unconfined]
-fn new_text(password: &str) -> Option<String> {
+pub fn new_text(password: &str) -> Option<String> {
     if password.len() > LONGEST {
         return None;
     }
     hash(password.as_bytes()).ok()
 }
+
+/// Whether the password is right. If it is, a stored text that is below today's cost is replaced.
+#[unconfined]
+pub fn log_in(stored: &mut String, password: &str) -> bool {
+    if password.len() > LONGEST {
+        return false;
+    }
+    match verify(password.as_bytes(), stored) {
+        Ok(true) => {}
+        Ok(false) => return false,
+        Err(reason) => {
+            eprintln!("a stored text gives no answer: {reason:?}");
+            return false;
+        }
+    }
+
+    // Only now is the password at hand to be hashed again. If that fails, the old text stays.
+    if needs_rehash(stored) && let Some(renewed) = new_text(password) {
+        *stored = renewed;
+    }
+    true
+}
 ```
 
-It stores texts like `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`.
+A password is bytes, here the UTF-8 of a string. A login has to encode it as the registration did.
 
-`password` is a `&[u8]`, and the compiler asks for a proof that it is shorter than 4 GiB. A check of its length, as above, is enough.
+The program around it can import an account with a scrypt hash from another program. The first login renews the hash. Lines with `>` are typed:
+
+```text
+> import bob $scrypt$ln=14,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs
+imported
+> login bob letters from home
+welcome
+> show bob
+$argon2id$v=19$m=19456,t=2,p=1$dBJWsAdH9SxBh0aByilhOw$AdoSAILQNbXGatsxb0cdS2xCA2UAC2/Akb8hYEhyZ+A
+```
+
+## Calls
 
 | Call | |
 |---|---|
 | `hash(password)` | The text to store, with 16 new random bytes of salt and the recommended cost. `Err(NoRandomness)` if the system gives none. |
-| `verify(password, stored)` | Whether it is the password. `Err(Malformed)` for a damaged text, and `Err(TooCostly)` for one that asks for over 1 GiB of memory or 4 GiB of mixing. |
-| `needs_rehash(stored)` | Whether the text is weaker than what `hash` makes, or unreadable. |
-| `hash_with(password, salt, cost)` | With your own salt and cost. No two passwords may share a salt. |
-| `is_weaker(stored, cost)` | `needs_rehash` for your own cost. |
-| `Cost::argon2id(memory, passes, lanes)`, `Cost::scrypt(log_n, r, p)` | `None` if the RFC or the limits above rule the numbers out. |
+| `verify(password, stored)` | `Ok(true)` or `Ok(false)`. `Err(Malformed)` if the text is damaged or of a kind that is not read, and `Err(TooCostly)` if it is over a limit. |
+| `needs_rehash(stored)` | Whether the text is below what `hash` makes in any number or length, of scrypt, or one that `verify` gives an error for. |
+| `Cost::argon2id(memory, passes, lanes)`, `Cost::scrypt(log_n, r, p)` | A cost of your own, with `memory` in KiB. `None` if a number is out of range or over a limit. |
+| `hash_with(password, cost)` | `hash` at that cost. |
+| `is_below(stored, cost)` | `needs_rehash` for that cost. |
+| `hash_with_salt(password, salt, cost)` | With your own salt: 16 new random bytes for each text, also for equal passwords. |
 
-The recommended cost is the least that the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) named in December 2026: 19 MiB, two passes, one lane. The texts are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Each value has one spelling, and `verify` calls any other one malformed.
+If you want more than the recommended cost, use `hash_with` and `is_below` together: `needs_rehash` does not know your cost.
 
-`hashing/` has the algorithms as separate packages: `argon2` (Argon2d, Argon2i and Argon2id, with secret and associated data), `blake2b` (without a key), `sha256`, and `kdf` (HMAC, PBKDF2 and scrypt).
+The recommended cost is the least that the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) named in December 2026: 19 MiB, two passes, one lane.
+
+`password` is a `&[u8]`, and the compiler asks for a proof that it is shorter than 4 GiB. A check of the length, as above, is enough. It also keeps a visitor from sending gigabytes to be hashed.
+
+## Texts that it reads
+
+| | Argon2id | scrypt |
+|---|---|---|
+| Form | `$argon2id$v=19$m=..,t=..,p=..$salt$hash` | `$scrypt$ln=..,r=..,p=..$salt$hash` |
+| Numbers | p up to 255, m at least 8 p | N is 2^ln, 4 r p below 2^32 |
+| Memory, up to 1 GiB | m KiB | 128 r (N + 2 p + 2) bytes |
+| Work, up to 4 GiB | memory times t | 128 r p (2 N + 32) bytes |
+
+Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. These are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Refused are version 16 or none, `keyid` and `data`, padding, zeros in front of a number, and other algorithms, bcrypt among them.
+
+If you move a database, try your own texts with `verify` before you switch.
+
+- **Memory** counts all blocks that a hash holds at once. A few KiB more go to short buffers, and Argon2id copies the password. If the system has less, the program aborts, so limit how many logins run at once.
+- **Work** keeps a hash to a few seconds. What scrypt hashes with SHA-256 is in it.
+- **scrypt's N** may be any power of two, as in RustCrypto. RFC 7914 and OpenSSL want ln < 16 r, so OpenSSL refuses some texts that are read here, such as ln=17 with r=1.
 
 ## What is proved
 
-AnTT checks these theorems in each build, without axioms or gaps. The definitions are in [specs](specs) and in the `specs` folder of each algorithm, to be read beside the standards.
+In a build with proofs, AnTT checks these theorems, without axioms or gaps. A caller has to meet one condition, the length of the password.
 
-- `verify` answers with whether the standard's hash of the password, with the stored salt and numbers, is the stored hash. It says `Malformed` for exactly the texts that stand for no value.
-- What `hash` and `hash_with` return stands for the standard's hash of the password. `verify` accepts it for the same password, and it accepts another password only if both have the same hash.
-- `needs_rehash` is false for exactly the texts that are of Argon2id and at least as strong in every number and length.
-- Argon2, scrypt, PBKDF2, HMAC, BLAKE2b and SHA-256 compute what their definitions say, for all inputs.
-- No call panics, except that running out of memory ends the program.
+- `verify` says whether the hash of the password, with the stored salt and numbers, is the stored hash. It says `Malformed` for exactly the texts that stand for no value, and `TooCostly` for exactly those over a limit.
+- `hash` and `hash_with` give a text with the hash of the password and the salt that the system's `getrandom` left, or an error exactly if it did not answer with 16 bytes.
+- `verify` accepts such a text for its password. It accepts another password only if both have the same hash.
+- `needs_rehash` is false for exactly the texts that `verify` can compute and that are nowhere below the recommended cost, a salt of 16 bytes and a hash of 32.
+- The parts in [hashing](hashing) compute what their definitions say: Argon2 (d, i and id), scrypt, PBKDF2, HMAC, BLAKE2b and SHA-256, for every input that they allow.
+- No call panics, but one without enough memory aborts the program.
 
 ## What is not proved
 
-- **That the salt is random.** The theorem says that there is one of 16 bytes. That it comes from the system's `getrandom` is a few lines to read in [src/lib.rt](src/lib.rt).
-- **Time.** `verify` compares every byte wherever the first difference is, but no theorem says so, nor how long anything takes. The Base64 code looks up a table and branches by the bytes of the salt and the hash.
-- **Memory accesses are not secret.** Argon2id reads memory at places that depend on the password after the first half of its first pass, and scrypt does in its second half. Both are designed so.
-- **Memory is not wiped.** The hash and the working memory stay in freed memory. Your copy of the password is yours to wipe.
-- **That the definitions match the RFCs.** The code gives the results of the RFCs' own vectors, and agrees with other implementations on thousands of random inputs.
+- **That the definitions are the standards.** They are written out in `specs/` here and in each part of `hashing/`, for you to read beside the RFCs. The code gives the results of the RFCs' own examples, except for the one of scrypt that takes over 1 GiB, and agrees with other implementations on thousands of random inputs.
+- **That the salt is random.** That is up to the system. Right after a boot, `getrandom` may wait.
+- **Time.** `verify` compares every byte wherever the first difference is, but no theorem says so, nor how long anything takes. The Base64 code looks up a table by the bytes of salt and hash.
+- **Which memory is read.** It depends on the password in Argon2id after the first half of the first pass, and in scrypt in the second half of each lane. Both are designed so.
+- **What stays in memory.** Nothing is wiped, so parts of the password and the hash may remain after a call.
+- **How much memory a call takes.** The tests measure it.
 
-Lanes are computed one after another. More lanes give the right hash, but no speed. Encryption, sessions, tokens, peppers and bcrypt are not here.
+A login for a name without an account is quicker than one with a wrong password. If names are secret, hash something there too. Sessions, tokens, peppers and limits on attempts are yours.
 
 ## Speed
 
-One core of an Intel Core Ultra 9 285H, in milliseconds. The machine was busy with other work, so the ratio says more than the numbers.
+Rough milliseconds for one hash with one lane, on one core of an Intel Core Ultra 9 285H that also did other work. Those of passhash include the start of a test program, and the others ran inside Python.
 
 | | passhash | Other |
 |---|---|---|
-| Argon2id, 19 MiB, 2 passes | 23 | 21, reference program |
-| Argon2id, 64 MiB, 3 passes | 154 | 145, reference program |
-| scrypt, N = 2^17, r = 8, p = 1 | 269 | 306, OpenSSL |
+| Argon2id, 19 MiB, 2 passes | 18 | 16, argon2-cffi 25.1.0 with Arch's argon2 20190702-7 |
+| Argon2id, 64 MiB, 3 passes | 117 | 113, the same |
+| scrypt, N = 2^17, r = 8, p = 1 | 216 | 253, OpenSSL 3.5.9 |
 
-The reference is libargon2 as Arch Linux builds it, with SSE2. A build with AVX2 or AVX-512 is faster. To repeat it:
-
-```sh
-tests/run.sh    # builds the driver, and compares all calls with other implementations
-taskset -c 3 python3 tests/speed.py .scratch/unproved/driver
-```
+Lanes run one after another, so more of them bring no speed. [CONTRIBUTING](CONTRIBUTING.md) says how to repeat this and the comparison with other implementations.
 
 ## Others
 
-- [argon2-rattle, scrypt-rattle and bcrypt-rattle](https://github.com/jiayaoqijia) are proved too, under the GPL-3.0. Argon2id has one lane there. For bcrypt, go there.
-- PraxisGrove's rattle-argon2 and rattle-scrypt also have all kinds of Argon2 and stored texts. The index of Rattle libraries lists them as unproved.
-- [rattle-crypto](https://github.com/jtrefry/rattle-crypto) has many more algorithms, under the MIT license and without contracts.
+What they say of themselves, in December 2026:
 
-## Sources
+- [argon2-rattle](https://github.com/jiayaoqijia/argon2-rattle), [scrypt-rattle](https://github.com/jiayaoqijia/scrypt-rattle) and [bcrypt-rattle](https://github.com/jiayaoqijia/bcrypt-rattle) are ports with proofs, under the GPL-3.0.
+- [rattle-argon2](https://github.com/PraxisGrove/rattle-argon2) has all three kinds of Argon2 and PHC strings. [rattle-scrypt](https://github.com/PraxisGrove/rattle-scrypt) derives keys. Both are under Apache-2.0.
+- [rattle-crypto](https://github.com/jtrefry/rattle-crypto) has hashes, MACs and signatures, checked against published examples, under the MIT license.
 
-The code of the algorithms is ported from [RustCrypto](https://github.com/RustCrypto), whose notices are in [hashing/licenses](hashing/licenses). The head of each ported file or package names its source and what differs.
+## License
+
+MIT, see [LICENSE](LICENSE). The algorithms are ported from [RustCrypto](https://github.com/RustCrypto), whose notices are in [hashing/licenses](hashing/licenses). Each ported file or package names its source and what differs.
