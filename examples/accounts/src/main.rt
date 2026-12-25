@@ -1,0 +1,82 @@
+//! Accounts with passwords. Reads lines from standard input, and keeps the accounts in memory:
+//!
+//!     register NAME PASSWORD
+//!     import NAME STORED_TEXT
+//!     login NAME PASSWORD
+//!     show NAME
+//!
+//! `import` takes a text that another program made, perhaps at a lower cost. The next login that succeeds replaces it.
+
+#![targets("x86_64-linux")]
+
+use passhash::{hash, needs_rehash, verify};
+use std::collections::HashMap;
+use std::io;
+
+/// Longer passwords only cost time.
+const LONGEST: usize = 1024;
+
+#[unconfined]
+fn main() -> u8 {
+    // The stored text of each name.
+    let mut accounts = HashMap::new();
+    for line in io::stdin().lines() {
+        let Ok(line) = line else { return 1 };
+        // A password may have spaces.
+        let mut words = line.splitn(3, ' ');
+        let (command, name) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+        println!("{}", answer(&mut accounts, command, name, words.next().unwrap_or("")));
+    }
+    0
+}
+
+#[unconfined]
+fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, rest: &str) -> String {
+    match (command, accounts.get_mut(name)) {
+        ("register", None) => match new_text(rest) {
+            Some(stored) => {
+                accounts.insert(String::from(name), stored);
+                String::from("registered")
+            }
+            None => String::from("no hash was made"),
+        },
+        ("import", None) => {
+            accounts.insert(String::from(name), String::from(rest));
+            String::from("imported")
+        }
+        ("register" | "import", Some(_)) => String::from("this name is taken"),
+        ("login", Some(stored)) => String::from(log_in(stored, rest)),
+        // This is quicker than a wrong password, so a server that hides which names exist has to hash something here.
+        ("login", None) => String::from("wrong name or password"),
+        ("show", Some(stored)) => stored.clone(),
+        _ => String::from("unknown command or name"),
+    }
+}
+
+#[unconfined]
+fn log_in(stored: &mut String, password: &str) -> &'static str {
+    if password.len() > LONGEST {
+        return "wrong name or password";
+    }
+    match verify(password.as_bytes(), stored) {
+        Ok(true) => {}
+        Ok(false) => return "wrong name or password",
+        Err(_) => return "the stored text is damaged",
+    }
+
+    // Only now is the password at hand to be hashed again.
+    if needs_rehash(stored) && let Some(new) = new_text(password) {
+        *stored = new;
+        return "welcome, and the stored text is new";
+    }
+    "welcome"
+}
+
+/// `None` if the password is too long, or if the system has no random bytes.
+#[unconfined]
+fn new_text(password: &str) -> Option<String> {
+    if password.len() > LONGEST {
+        return None;
+    }
+    hash(password.as_bytes()).ok()
+}
