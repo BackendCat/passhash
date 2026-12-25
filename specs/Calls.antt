@@ -1,10 +1,12 @@
 -- What `hash`, `verify` and `needs_rehash` promise.
 
 from Prim.Native.Nat use ℕ, ◌^◌, ◌≤◌
+from Rattle.argon2.specs use argon2
+from Rattle.argon2.types use Id
 from Rattle.kdf.specs.Scrypt use scrypt
 from Rattle.passhash.specs.Cost use is_affordable, is_at_least
 from Rattle.passhash.specs.Text use Reads
-from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
 from Rattle.passhash.types use
     Malformed, TooCostly, Unreadable, cost-Algorithm, stored-Stored
 from RattleGenerated.Prelude use Err, Ok, Result
@@ -16,6 +18,8 @@ from std.Path use ◌≡◌
 
 -- The hash of a password, by the algorithm's standard.
 abbrev pub computed : (password salt : List ℕ) (algorithm : cost-Algorithm) (count : ℕ) → List ℕ
+computed password salt (Argon2id memory passes lanes) count =
+    argon2 Id password salt [] [] (record { memory = memory; passes = passes; lanes = lanes }) count
 computed password salt (Scrypt log_n r p) count = scrypt password salt (2 ^ log_n) r p count
 
 abbrev pub is_same : (left right : List ℕ) → Bool

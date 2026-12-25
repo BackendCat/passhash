@@ -5,6 +5,7 @@ package(default_visibility = ["//visibility:public"])
 rattle_library(
     name = "passhash",
     deps = [
+        "//hashing/argon2",
         "//hashing/kdf",
         "@rattle//library/std",
     ],

@@ -1,44 +1,60 @@
 -- Where each part of a stored text begins.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.passhash.specs.Base64 use to_base64
-from Rattle.passhash.specs.Text use Reads, decimal, is_well_formed, written_algorithm
-from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.specs.Text use Reads, decimal
+from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
 from Rattle.passhash.types use cost-Algorithm, stored-Stored
-from std.Bool use true
 from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub numbers_of : (algorithm : cost-Algorithm)
-    → (log_n : ℕ) × (r : ℕ) × (p : ℕ) × (algorithm ≡ Scrypt log_n r p)
-numbers_of (Scrypt log_n r p) = (log_n, r, p, refl)
-
+-- From the third number on, with its name, and so on for the others. They are written the same way for all algorithms.
 abbrev pub from_salt : stored-Stored → List ℕ
 from_salt it = to_base64 it.salt ++ 36 ∷ to_base64 it.hash
 
-abbrev pub from_p : (p : ℕ) → stored-Stored → List ℕ
-from_p p it = 112 ∷ 61 ∷ (decimal p ++ 36 ∷ from_salt it)
+abbrev pub from_third : (name : List ℕ) (third : ℕ) (it : stored-Stored) → List ℕ
+from_third name third it = name ++ 61 ∷ (decimal third ++ 36 ∷ from_salt it)
 
-abbrev pub from_r : (r p : ℕ) → stored-Stored → List ℕ
-from_r r p it = 114 ∷ 61 ∷ (decimal r ++ 44 ∷ from_p p it)
+abbrev pub from_second : (name name_of_third : List ℕ) (second third : ℕ) (it : stored-Stored) → List ℕ
+from_second name name_of_third second third it = name ++ 61 ∷ (decimal second ++ 44 ∷ from_third name_of_third third it)
 
-abbrev pub from_log_n : (log_n r p : ℕ) → stored-Stored → List ℕ
-from_log_n log_n r p it = 108 ∷ 110 ∷ 61 ∷ (decimal log_n ++ 44 ∷ from_r r p it)
+abbrev pub from_first :
+    (name name_of_second name_of_third : List ℕ) (first second third : ℕ) (it : stored-Stored) → List ℕ
+from_first name name_of_second name_of_third first second third it =
+    name ++ 61 ∷ (decimal first ++ 44 ∷ from_second name_of_second name_of_third second third it)
+
+-- `argon2id`, `v=19` and `scrypt`.
+abbrev pub argon2id_name : List ℕ
+argon2id_name = [ 97, 114, 103, 111, 110, 50, 105, 100 ]
+
+abbrev pub version : List ℕ
+version = [ 118, 61, 49, 57 ]
 
 abbrev pub scrypt_name : List ℕ
 scrypt_name = [ 115, 99, 114, 121, 112, 116 ]
 
-pub text_is : (text : List ℕ) (it : stored-Stored) (log_n r p : ℕ)
-    → it.algorithm ≡ Scrypt log_n r p
-    → Reads text it
-    → text ≡ 36 ∷ (scrypt_name ++ 36 ∷ from_log_n log_n r p it)
-text_is text it log_n r p is reads =
-    reads.0
-    ∙ ap (λ algorithm. written_algorithm algorithm ++ [ 36 ] ++ to_base64 it.salt ++ [ 36 ] ++ to_base64 it.hash) is
-    ∙ simp append_assoc
+-- A stored text begins in one of two ways: `front` is all before the numbers.
+abbrev pub IsArgon2id : (text : List ℕ) (it : stored-Stored) → Type 0
+IsArgon2id text it =
+    (memory : ℕ) × (passes : ℕ) × (lanes : ℕ) × (it.algorithm ≡ Argon2id memory passes lanes)
+    × (text ≡ 36 ∷ (argon2id_name ++ 36 ∷ (version ++ 36 ∷ from_first [ 109 ] [ 116 ] [ 112 ] memory passes lanes it)))
+    × (memory < 2 ^ 32) × (passes < 2 ^ 32) × (lanes < 2 ^ 32)
 
-pub numbers_fit : (it : stored-Stored) (log_n r p : ℕ)
-    → it.algorithm ≡ Scrypt log_n r p
-    → is_well_formed it ≡ true
-    → (log_n < 2 ^ 32) × (r < 2 ^ 32) × (p < 2 ^ 32)
-numbers_fit it log_n r p is well = (grind, grind, grind)
+abbrev pub IsScrypt : (text : List ℕ) (it : stored-Stored) → Type 0
+IsScrypt text it =
+    (log_n : ℕ) × (r : ℕ) × (p : ℕ) × (it.algorithm ≡ Scrypt log_n r p)
+    × (text ≡ 36 ∷ (scrypt_name ++ 36 ∷ from_first [ 108, 110 ] [ 114 ] [ 112 ] log_n r p it))
+    × (log_n < 2 ^ 32) × (r < 2 ^ 32) × (p < 2 ^ 32)
+
+fields : (text salt hash : List ℕ) (algorithm : cost-Algorithm)
+    → (let it : stored-Stored = record { algorithm = algorithm; salt = salt; hash = hash } in Reads text it)
+    → (let it : stored-Stored = record { algorithm = algorithm; salt = salt; hash = hash } in
+        IsArgon2id text it ⊎ IsScrypt text it)
+fields text salt hash (Argon2id memory passes lanes) reads =
+    inl (memory, passes, lanes, refl, reads.0 ∙ simp append_assoc, grind only reads.1, grind only reads.1, grind only reads.1)
+fields text salt hash (Scrypt log_n r p) reads =
+    inr (log_n, r, p, refl, reads.0 ∙ simp append_assoc, grind only reads.1, grind only reads.1, grind only reads.1)
+
+pub fields_of : (text : List ℕ) (it : stored-Stored) → Reads text it → IsArgon2id text it ⊎ IsScrypt text it
+fields_of text it reads = fields text it.salt it.hash it.algorithm reads

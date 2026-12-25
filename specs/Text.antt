@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Numbers.Decimal use of_natural
 from Rattle.passhash.specs.Base64 use AreBytes, to_base64
 from Rattle.passhash.specs.Cost use is_valid
-from Rattle.passhash.types.cost-Algorithm use Scrypt
+from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
 from Rattle.passhash.types use cost-Algorithm, stored-Stored
 from native.Bool use leb
 from native.List use get_elem?, length
@@ -17,8 +17,12 @@ from std.Path use ◌≡◌
 abbrev pub decimal : ℕ → List ℕ
 decimal = of_natural
 
--- `$scrypt$ln=LOG_N,r=R,p=P`, as ASCII codes.
+-- `$argon2id$v=19$m=MEMORY,t=PASSES,p=LANES` or `$scrypt$ln=LOG_N,r=R,p=P`, as ASCII codes.
 abbrev pub written_algorithm : cost-Algorithm → List ℕ
+written_algorithm (Argon2id memory passes lanes) =
+    [ 36, 97, 114, 103, 111, 110, 50, 105, 100, 36, 118, 61, 49, 57, 36, 109, 61 ] ++ decimal memory
+    ++ [ 44, 116, 61 ] ++ decimal passes
+    ++ [ 44, 112, 61 ] ++ decimal lanes
 written_algorithm (Scrypt log_n r p) =
     [ 36, 115, 99, 114, 121, 112, 116, 36, 108, 110, 61 ] ++ decimal log_n
     ++ [ 44, 114, 61 ] ++ decimal r

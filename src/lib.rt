@@ -1,6 +1,8 @@
 //! Stores a password as one text, and checks it later.
 //!
 //! `hash` gives the text to keep, `verify` checks a password against it, and `needs_rehash` says when to replace it.
+//!
+//! Passwords have to be shorter than 4 GiB, which is as long as Argon2 takes them.
 
 #![targets("x86_64-linux")]
 #![total]
@@ -11,6 +13,7 @@ mod stored;
 
 pub use cost::{Cost, MEMORY_LIMIT, WORK_LIMIT};
 
+use argon2::{Inputs, Kind, argon2};
 use cost::Algorithm;
 use kdf::scrypt;
 use std::os::linux;
@@ -34,6 +37,7 @@ pub struct NoRandomness;
 #[unconfined]
 #[never_panics]
 pub fn hash(password: &[u8]) -> Result<String, NoRandomness>
+    requires { length password.now < 2 ^ 32 }
     ensures {
         (text : _) → result ≡ Ok text
             → (salt : List ℕ) × specs.IsHash password.now salt specs.recommended text
@@ -49,6 +53,7 @@ pub fn hash(password: &[u8]) -> Result<String, NoRandomness>
 
 /// The text to store for a password, with a cost and a salt of your own. No two passwords may share a salt.
 pub fn hash_with(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
+    requires { length password.now < 2 ^ 32 }
     ensures { specs.IsHash password.now salt.now cost.algorithm result }
 {
     let algorithm = cost.algorithm();
@@ -60,6 +65,7 @@ pub fn hash_with(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
 ///
 /// The time that this takes says nothing about where two hashes differ, but that is not proved.
 pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
+    requires { length password.now < 2 ^ 32 }
     ensures verdict {
         (it : types.stored-Stored) → specs.Reads stored.now it → result ≡ specs.verdict password.now it
     }
@@ -92,14 +98,21 @@ pub fn is_weaker(stored: &str, cost: Cost) -> bool
 }
 
 fn computed(password: &[u8], salt: &[u8], algorithm: Algorithm, count: usize) -> Vec<u8>
-    requires count { count ≤ 64 }
+    requires password { length password.now < 2 ^ 32 }
+    requires salt { length salt.now ≤ 48 }
+    requires count { (4 ≤ count) × (count ≤ 64) }
     requires algorithm { specs.is_valid algorithm ≡ true }
     requires affordable { specs.is_affordable algorithm ≡ true }
     ensures length { length result ≡ count }
     ensures value { result ≡ specs.computed password.now salt.now algorithm count }
 {
-    let Algorithm::Scrypt { log_n, r, p } = algorithm;
-    scrypt(password, salt, 1 << log_n, r as usize, p as usize, count)
+    match algorithm {
+        Algorithm::Argon2id { memory, passes, lanes } => {
+            let inputs = Inputs { password, salt, secret: &[], associated: &[] };
+            argon2(Kind::Id, inputs, argon2::Cost { memory, passes, lanes }, count)
+        }
+        Algorithm::Scrypt { log_n, r, p } => scrypt(password, salt, 1 << log_n, r as usize, p as usize, count),
+    }
 }
 
 /// Looks at every byte, wherever the first difference is.

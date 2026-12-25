@@ -14,8 +14,13 @@ impl Stored {
     pub(crate) fn written(&self) -> String
         ensures { result ≡ specs.written self.now }
     {
-        let Algorithm::Scrypt { log_n, r, p } = self.algorithm;
-        format!("$scrypt$ln={log_n},r={r},p={p}${}${}", to_base64(&self.salt), to_base64(&self.hash))
+        let algorithm = match self.algorithm {
+            Algorithm::Argon2id { memory, passes, lanes } => {
+                format!("$argon2id$v=19$m={memory},t={passes},p={lanes}")
+            }
+            Algorithm::Scrypt { log_n, r, p } => format!("$scrypt$ln={log_n},r={r},p={p}"),
+        };
+        format!("{algorithm}${}${}", to_base64(&self.salt), to_base64(&self.hash))
     }
 
     fn is_well_formed(&self) -> bool
@@ -29,30 +34,36 @@ impl Stored {
 /// `None` if the text is not what `written` gives for a well-formed value.
 ///
 /// A second spelling of a value, such as a leading zero, padding or something behind the end, is found by writing the value
-/// again. So `parse` takes anything, and has no rule of its own for any of these.
+/// again. So `parse` takes anything, and has no rule of its own for any of these, nor for an unknown algorithm.
 pub(crate) fn read(text: &str) -> Option<Stored>
     ensures sound { (it : _) → result ≡ Some it → specs.Reads text.now it }
     ensures complete { (it : types.stored-Stored) → specs.Reads text.now it → result ≡ Some it }
 {
-    let found = parse(text.as_bytes())?;
+    let found = parse(text.as_bytes());
     if found.is_well_formed() && found.written().as_str() == text { Some(found) } else { None }
 }
 
-/// The value of a text that `written` gave. Of any other text, some value or none.
-fn parse(text: &[u8]) -> Option<Stored>
-    ensures { (it : types.stored-Stored) → specs.Reads text.now it → result ≡ Some it }
+/// The value of a text that `written` gave. Of any other text, any value.
+fn parse(text: &[u8]) -> Stored
+    ensures { (it : types.stored-Stored) → specs.Reads text.now it → result ≡ it }
 {
     let (_, rest) = cut(text, b'$');
     let (name, rest) = cut(rest, b'$');
-    if name != b"scrypt" {
-        return None;
-    }
+    let is_argon2id = name == b"argon2id";
+    // Argon2 has a version before its numbers.
+    let numbers = if is_argon2id { cut(rest, b'$').1 } else { rest };
 
-    let (log_n, rest) = named_number(rest, b',');
-    let (r, rest) = named_number(rest, b',');
-    let (p, rest) = named_number(rest, b'$');
+    let (first, rest) = named_number(numbers, b',');
+    let (second, rest) = named_number(rest, b',');
+    let (third, rest) = named_number(rest, b'$');
+    let algorithm = if is_argon2id {
+        Algorithm::Argon2id { memory: first, passes: second, lanes: third }
+    } else {
+        Algorithm::Scrypt { log_n: first, r: second, p: third }
+    };
+
     let (salt, hash) = cut(rest, b'$');
-    Some(Stored { algorithm: Algorithm::Scrypt { log_n, r, p }, salt: from_base64(salt), hash: from_base64(hash) })
+    Stored { algorithm, salt: from_base64(salt), hash: from_base64(hash) }
 }
 
 /// The number in `name=number`, which ends at `mark`, and what follows the mark.
