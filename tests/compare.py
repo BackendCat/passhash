@@ -1,8 +1,8 @@
 """Compares every call with its standard's own vectors, and on random input with other implementations.
 
 Usage: tests/compare.py DRIVER [SEED]. It prints one line for each call and exits with 1 at the first difference.
-The others are Python's hashlib, base64 and re, the reference Argon2 by way of argon2-cffi, and OpenSSL's Argon2, which
-takes a secret and associated data too.
+The others are Python's hashlib, base64 and re, and the reference Argon2 by way of argon2-cffi. Linux on x86-64 only: it reads
+/proc, and has the kernel refuse a system call.
 """
 
 import base64
@@ -120,20 +120,34 @@ def argon2_cases():
         yield f"argon2 {kind} {shown(password)} {salt.hex()} - - {memory} {passes} {lanes} {count}", tag.hex()
 
 
+def argon2_with_secret(kind, password, salt, secret, associated, memory, passes, lanes, count):
+    """argon2-cffi has no call of its own for a secret and associated data, but hands the reference its context."""
+    ffi = low_level.ffi
+    tag = ffi.new("uint8_t[]", count)
+    # The context only borrows these, so they have to live until the call is over.
+    fields = [ffi.new("uint8_t[]", field) for field in (password, salt, secret, associated)]
+    context = ffi.new("argon2_context *", {
+        "version": 0x13, "out": tag, "outlen": count,
+        "pwd": fields[0], "pwdlen": len(password), "salt": fields[1], "saltlen": len(salt),
+        "secret": fields[2], "secretlen": len(secret), "ad": fields[3], "adlen": len(associated),
+        "t_cost": passes, "m_cost": memory, "lanes": lanes, "threads": 1,
+        "allocate_cbk": ffi.NULL, "free_cbk": ffi.NULL, "flags": 0,
+    })
+    if (error := low_level.core(context, KINDS[kind].value)) != 0:
+        sys.exit(f"the reference Argon2 answers {low_level.error_to_str(error)}")
+    return bytes(ffi.buffer(tag))
+
+
 def argon2_with_secret_cases():
-    for _ in range(60):
+    for _ in range(300):
         kind = draw.choice(list(KINDS))
         password, salt = draw.randbytes(draw.randrange(1, 100)), draw.randbytes(draw.randrange(8, 60))
         secret, associated = draw.randbytes(draw.randrange(1, 60)), draw.randbytes(draw.randrange(1, 200))
         lanes, passes, count = draw.randrange(1, 5), draw.randrange(1, 4), draw.randrange(4, 100)
         memory = draw.randrange(8 * lanes, 200)
-        options = {"hexpass": password.hex(), "hexsalt": salt.hex(), "hexsecret": secret.hex(), "hexad": associated.hex(),
-                   "lanes": lanes, "threads": 1, "iter": passes, "memcost": memory}
-        words = [word for name, value in options.items() for word in ("-kdfopt", f"{name}:{value}")]
-        run = subprocess.run(["openssl", "kdf", "-keylen", str(count), "-binary", *words, f"ARGON2{kind.upper()}"],
-                             capture_output=True, check=True)
+        tag = argon2_with_secret(kind, password, salt, secret, associated, memory, passes, lanes, count)
         given = " ".join(field.hex() for field in (password, salt, secret, associated))
-        yield f"argon2 {kind} {given} {memory} {passes} {lanes} {count}", run.stdout.hex()
+        yield f"argon2 {kind} {given} {memory} {passes} {lanes} {count}", tag.hex()
 
 
 # ---- Stored texts
