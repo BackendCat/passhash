@@ -73,10 +73,10 @@ pub fn hash_with_salt(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
 
 /// Whether the password has the stored hash, within `MEMORY_LIMIT` and `WORK_LIMIT`.
 ///
-/// With Argon2id that is the password that the text was made of. scrypt takes a password and the same one with zero bytes
-/// behind it for one, up to 64 bytes in all, and a longer password and its SHA-256 for one. So it does everywhere.
+/// A scrypt text fits a second password, here and in every other program: up to 64 bytes in all, zero bytes behind a
+/// password change nothing, and a longer password has the hash of its own SHA-256. Texts of `hash` have none of this.
 ///
-/// The time that this takes says nothing about where two hashes differ, but that is not proved.
+/// The time that this takes says nothing about where two hashes differ. That is not proved, but the machine code is checked.
 pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
     requires { length password.now < 2 ^ 32 }
     ensures verdict {
@@ -119,7 +119,8 @@ pub fn verify_within(
 /// Whether to replace a stored text by a new one of `hash` at the next login.
 ///
 /// The new one then takes at least as much memory and as much work, and more of one, or has a longer salt or hash. A text
-/// that takes more memory or more work than `hash` is left alone, and so is one that can't be read.
+/// that takes more memory or more work than `hash` is left alone, and so is one that can't be read. So 20 MiB with one pass
+/// stay, although two passes are more work: to renew them, take a cost with as much memory for `needs_rehash_with`.
 pub fn needs_rehash(stored: &str) -> bool
     ensures due { result ≡ true → specs.IsDue stored.now specs.recommended }
     ensures value {
@@ -180,6 +181,9 @@ fn computed(password: &[u8], salt: &[u8], algorithm: Algorithm, count: usize) ->
 }
 
 /// Looks at every byte, wherever the first difference is.
+///
+/// Not inlined, so that `tests/constant_time.py` finds its machine code.
+#[inline(never)]
 fn is_same(left: &[u8], right: &[u8]) -> bool
     ensures { result ≡ specs.is_same left.now right.now }
 {

@@ -105,9 +105,10 @@ impl Cost {
         Cost { algorithm: Algorithm::Argon2id { memory: 19456, passes: 2, lanes: 1 } }
     }
 
-    /// Argon2id with `memory` KiB, `passes` over it and `lanes`. `None` if RFC 9106 rules a number out, a limit is
-    /// passed, or there are more than 255 lanes, which a PHC string cannot say.
+    /// Argon2id with `memory` KiB, `passes` over it and `lanes`, in this order. `None` if RFC 9106 rules a number out, a
+    /// limit is passed, or there are more than 255 lanes, which a PHC string cannot say.
     ///
+    /// This says what can be computed, not what is wise: 8 KiB with one pass are taken too.
     /// The lanes are computed one after another, so more of them make nothing faster.
     pub fn argon2id(memory: u32, passes: u32, lanes: u32) -> Option<Cost>
         ensures { specs.IsCost (types.cost-Algorithm.Argon2id memory passes lanes) result }
