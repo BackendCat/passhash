@@ -2,6 +2,11 @@
 
 Stores the passwords of a web app or server as [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) hashes, checks them at login, and says when a stored one is due for renewal. For [Rattle](https://github.com/anthropics/rattle) programs. What it computes is proved equal to a definition of Argon2id and scrypt, written out in [specs](specs) beside the RFCs.
 
+[![proved build](https://github.com/BackendCat/passhash/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/passhash/actions/workflows/proved.yml)
+[![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
+[![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#install)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 > [!WARNING]
 > Nobody has audited this library, and Rattle is a research preview. Read [what is not proved](#what-is-not-proved) before you store real passwords with it.
 
@@ -61,6 +66,27 @@ welcome
 $argon2id$v=19$m=19456,t=2,p=1$dBJWsAdH9SxBh0aByilhOw$AdoSAILQNbXGatsxb0cdS2xCA2UAC2/Akb8hYEhyZ+A
 ```
 
+## Install
+
+You need x86-64 Linux, [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`, and Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has that already built, unofficially. Copy `.bazelversion` and `.bazelrc` from this repository, and add to `MODULE.bazel`:
+
+```starlark
+bazel_dep(name = "passhash")
+git_override(
+    module_name = "passhash",
+    remote = "https://github.com/BackendCat/passhash.git",
+    tag = "v0.1.0",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "/path/to/rattle/rattle",  # the rattle/ folder in the checkout
+)
+```
+
+Then put `"@passhash//:passhash"` in the `deps` of your `rattle_binary`, as [examples/accounts](examples/accounts/BUILD.bazel) does. `bazel run` proves, compiles and runs it. The first run also checks Rattle's library: minutes, up to 14 GiB.
+
 ## Calls
 
 | Call | |
@@ -116,11 +142,11 @@ In a build with proofs, AnTT checks these theorems, without axioms or gaps. A ca
 - **What stays in memory.** Nothing is wiped, so parts of the password and the hash may remain after a call.
 - **How much memory a call takes.** The tests measure it.
 
-A login for a name without an account is quicker than one with a wrong password. If names are secret, hash something there too. Sessions, tokens, peppers and limits on attempts are yours.
+A login for a name without an account is quicker than one with a wrong password. If names are secret, hash something there too. Sessions, peppers and limits on attempts are yours.
 
 ## Speed
 
-Rough milliseconds for one hash with one lane, on one core of an Intel Core Ultra 9 285H that also did other work. Those of passhash include the start of a test program, and the others ran inside Python.
+Rough milliseconds for one hash with one lane, on a core of an Intel Core Ultra 9 285H. Those of passhash include the start of a test program, and the others ran inside Python.
 
 | | passhash | Other |
 |---|---|---|
@@ -134,9 +160,9 @@ Lanes run one after another, so more of them bring no speed. [CONTRIBUTING](CONT
 
 What they say of themselves, in December 2026:
 
-- [argon2-rattle](https://github.com/jiayaoqijia/argon2-rattle), [scrypt-rattle](https://github.com/jiayaoqijia/scrypt-rattle) and [bcrypt-rattle](https://github.com/jiayaoqijia/bcrypt-rattle) are ports with proofs, under the GPL-3.0.
-- [rattle-argon2](https://github.com/PraxisGrove/rattle-argon2) has all three kinds of Argon2 and PHC strings. [rattle-scrypt](https://github.com/PraxisGrove/rattle-scrypt) derives keys. Both are under Apache-2.0.
-- [rattle-crypto](https://github.com/jtrefry/rattle-crypto) has hashes, MACs and signatures, checked against published examples, under the MIT license.
+- [argon2-rattle](https://github.com/jiayaoqijia/argon2-rattle), [scrypt-rattle](https://github.com/jiayaoqijia/scrypt-rattle) and [bcrypt-rattle](https://github.com/jiayaoqijia/bcrypt-rattle): ports with proofs, GPL-3.0.
+- [rattle-argon2](https://github.com/PraxisGrove/rattle-argon2): all three kinds, PHC strings. [rattle-scrypt](https://github.com/PraxisGrove/rattle-scrypt): derives keys. Apache-2.0.
+- [rattle-crypto](https://github.com/jtrefry/rattle-crypto): hashes, MACs and signatures, checked against published examples, MIT.
 
 ## License
 
