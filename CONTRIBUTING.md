@@ -41,6 +41,9 @@ taskset -c 3 python3 tests/speed.py .scratch/unproved/driver
 - A new function gets its `requires` and `ensures`. Everything that makes no system call is `#[total]`: no `partial`, no `unproved`.
 - A proof has no hole (`?`) and no `axiom`.
 - A new planted bug is a patch in `tests/refused/code/PACKAGE/`, with a text that the refusal has to say.
+- `tests/stored-by-VERSION.txt` only grow, and no line of them changes. Each holds texts that this released version made, or took from
+  others, at its limits too, and every later version has to accept them. A release that makes new kinds of texts adds a file, made
+  by a build of its tag: `hash_with ALGORITHM A B C PASSWORD` of the test driver gives the text.
 - A definition follows its standard, and names the section. Code that is ported names its source, which has to be under MIT or Apache-2.0.
 - Comments say why, not what. Text in code and documents is plain ASCII, except for AnTT's own symbols and real output.
 - One change in one commit, with a one-line message that says what it does.

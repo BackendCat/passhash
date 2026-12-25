@@ -322,6 +322,15 @@ def verify_cases():
             yield f"verify {shown(password)} {shown(changed.encode())}", verdict(password, changed)
 
 
+def released_cases():
+    """What released versions made or took, up to their limits. Whoever has such a text has to get in with every later version."""
+    for path in sorted(pathlib.Path(__file__).parent.glob("stored-by-*.txt")):
+        for line in path.read_text().splitlines():
+            if not line.startswith("#"):
+                password, text = line.split(" ")
+                yield f"verify {password} {shown(text.encode())}", "yes"
+
+
 def verify_within_cases():
     """Limits at what a text takes, one below in either number, none at all, and the greatest."""
     most = 2**64 - 1
@@ -567,6 +576,7 @@ check("scrypt", scrypt_cases())
 check("argon2", argon2_cases())
 check("argon2 with a secret", argon2_with_secret_cases())
 check("verify", verify_cases())
+check("texts of released versions", released_cases())
 check("verify_within", verify_within_cases())
 check("hash_with_salt", hash_with_salt_cases())
 check("is_below", is_below_cases())
