@@ -6,18 +6,18 @@
 //!     login NAME PASSWORD
 //!     show NAME
 //!
-//! `import` takes a text that another program made. If it is below today's cost, the next login that succeeds replaces it.
+//! `import` takes a text that another program made. If it is below today's cost, the next login that succeeds replaces it,
+//! which `show` shows.
 //! In a server, only its operator can `import` and `show`. The reason why a stored text gives no answer goes to standard
 //! error, and the user only learns that the login failed.
 
 #![targets("x86_64-linux")]
 
-use passhash::{hash, needs_rehash, verify};
+mod passwords;
+
+use passwords::{log_in, new_text};
 use std::collections::HashMap;
 use std::io;
-
-/// The most bytes of a password. Without a limit, a visitor can send gigabytes to be hashed.
-const LONGEST: usize = 1024;
 
 #[unconfined]
 fn main() -> u8 {
@@ -53,41 +53,10 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
             String::from("imported")
         }
         ("register" | "import", Some(_)) => String::from("this name is taken"),
-        ("login", Some(stored)) => String::from(log_in(stored, rest)),
-        // This is quicker than a wrong password, so a server that hides which names exist has to hash something here.
-        ("login", None) => String::from("wrong name or password"),
+        ("login", Some(stored)) if log_in(stored, rest) => String::from("welcome"),
+        // Without an account this is quicker, so a server that hides which names exist has to hash something here.
+        ("login", _) => String::from("wrong name or password"),
         ("show", Some(stored)) => stored.clone(),
         _ => String::from("unknown command or name"),
     }
-}
-
-#[unconfined]
-fn log_in(stored: &mut String, password: &str) -> &'static str {
-    if password.len() > LONGEST {
-        return "wrong name or password";
-    }
-    match verify(password.as_bytes(), stored) {
-        Ok(true) => {}
-        Ok(false) => return "wrong name or password",
-        Err(reason) => {
-            eprintln!("a stored text gives no answer: {reason:?}");
-            return "wrong name or password";
-        }
-    }
-
-    // Only now is the password at hand to be hashed again.
-    if needs_rehash(stored) && let Some(new) = new_text(password) {
-        *stored = new;
-        return "welcome, and the stored text is new";
-    }
-    "welcome"
-}
-
-/// `None` if the password is too long, or if the system has no random bytes.
-#[unconfined]
-fn new_text(password: &str) -> Option<String> {
-    if password.len() > LONGEST {
-        return None;
-    }
-    hash(password.as_bytes()).ok()
 }
