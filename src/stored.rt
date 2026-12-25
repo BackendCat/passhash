@@ -31,6 +31,9 @@ impl Stored {
     }
 }
 
+/// The longest text of a well-formed value has less than 200 bytes. A longer one is refused before it is looked at.
+const LONGEST: usize = 256;
+
 /// `None` if the text is not what `written` gives for a well-formed value.
 ///
 /// A second spelling of a value, such as a leading zero, padding or something behind the end, is found by writing the value
@@ -39,6 +42,10 @@ pub(crate) fn read(text: &str) -> Option<Stored>
     ensures sound { (it : _) → result ≡ Some it → specs.Reads text.now it }
     ensures complete { (it : types.stored-Stored) → specs.Reads text.now it → result ≡ Some it }
 {
+    if text.len() > LONGEST {
+        return None;
+    }
+
     let found = parse(text.as_bytes());
     if found.is_well_formed() && found.written().as_str() == text { Some(found) } else { None }
 }

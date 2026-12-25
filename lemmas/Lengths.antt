@@ -1,0 +1,53 @@
+-- The longest text of a stored password.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Decimal use digit, digits_within
+from Rattle.passhash.specs.Base64 use to_base64
+from Rattle.passhash.specs.Cost use is_valid
+from Rattle.passhash.specs.Lemmas.Base64 use to_base64-group, to_base64-nil, to_base64-one, to_base64-two
+from Rattle.passhash.specs.Text use Reads, decimal, is_well_formed, written, written_algorithm
+from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
+from Rattle.passhash.types use cost-Algorithm, stored-Stored
+from native.List use length, length-append, lengths
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+places : (fuel n more : ℕ) → n < 10 ^ (more + 1) → length (digits_within fuel n) ≤ more + 1
+places zero n more small = omega
+places (suc fuel) n zero small = grind
+places (suc fuel) n (suc more) small =
+    let order : (n < 10) ⊎ (10 ≤ n) = omega in
+    elim order [
+      | inl one ↦ grind
+      | inr _ ↦
+          let rest : length (digits_within fuel (n / 10)) ≤ more + 1 = places fuel (n / 10) more grind in
+          grind only (rest, lengths)
+    ]
+
+number_length : (n : ℕ) → n < 2 ^ 32 → length (decimal n) ≤ 10
+number_length n small = places n n 9 omega
+
+base64_length : (bytes : List ℕ) → 3 * length (to_base64 bytes) ≤ 4 * length bytes + 2
+base64_length [] = rw to_base64-nil omega
+base64_length (a ∷ []) = rw (to_base64-one a) omega
+base64_length (a ∷ b ∷ []) = rw (to_base64-two a b) omega
+base64_length (a ∷ b ∷ c ∷ rest) = rw (to_base64-group a b c rest) (grind only (base64_length rest, lengths))
+
+algorithm_length : (algorithm : cost-Algorithm) → is_valid algorithm ≡ true
+    → length (written_algorithm algorithm) ≤ 53
+algorithm_length (Argon2id memory passes lanes) valid =
+    grind only (number_length memory (grind only valid), number_length passes (grind only valid),
+      number_length lanes (grind only valid), lengths)
+algorithm_length (Scrypt log_n r p) valid =
+    grind only (number_length log_n (grind only valid), number_length r (grind only valid),
+      number_length p (grind only valid), lengths)
+
+pub text_length : (text : List ℕ) (it : stored-Stored) → Reads text it → length text ≤ 256
+text_length text it reads =
+    let well = reads.1 in
+    let numbers = algorithm_length it.algorithm (grind only well) in
+    let salt : length it.salt ≤ 48 = grind only well in
+    let hash : length it.hash ≤ 64 = grind only well in
+    grind only (ap length reads.0, numbers, salt, hash, base64_length it.salt, base64_length it.hash, lengths)

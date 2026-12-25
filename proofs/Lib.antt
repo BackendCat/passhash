@@ -11,8 +11,8 @@ from Rattle.passhash.crate.needs use
     computed-scrypt-requires-clause-valid-goal, cost-impl-Algorithm-is_affordable-overflow_add-n-goal,
     cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal, cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal,
     cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt-goal,
-    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal, cost-impl-Algorithm-is_affordable-returns-goal, hash_with-returns-goal,
-    stored-parse-returns-goal,
+    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal, cost-impl-Algorithm-is_affordable-returns-goal, hash_with_salt-returns-goal,
+    stored-parse-returns-goal, stored-read-returns-then-len-gt256-clause-complete-goal,
     stored-cut-returns-goal, stored-cut-returns-then-text-mark-goal,
     stored-named_number-returns-goal, stored-number-loop-digit-preserved-goal,
     stored-number-returns-goal
@@ -26,6 +26,7 @@ from Rattle.passhash.specs.Lemmas.Bytes use all_compared, one_more, other_length
 from Rattle.passhash.specs.Lemmas.Costs use affordable_numbers, few_blocks, memory_fits, too_many
 from Rattle.passhash.specs.Lemmas.Fields use
     argon2id_name, fields_of, from_first, from_salt, from_second, from_third, scrypt_name, version
+from Rattle.passhash.specs.Lemmas.Lengths use text_length
 from Rattle.passhash.specs.Lemmas.Marks use cut_here, lacks_it, mark_is_there, number_lacks, one_digit
 from Rattle.passhash.specs.Text use Lacks, decimal, is_well_formed
 from Rattle.passhash.types use stored-Stored
@@ -324,6 +325,11 @@ computed-scrypt-requires-clause-valid known =
 
 -- ---- Reading
 
+pub stored-read-returns-then-len-gt256-clause-complete {𝓁} :
+    stored-read-returns-then-len-gt256-clause-complete-goal {𝓁}
+stored-read-returns-then-len-gt256-clause-complete known it reads =
+    absurd (omega only (text_length known.args.text.now it reads, known.if-len-gt256.is, known.len.ensures.value))
+
 pub stored-parse-returns {𝓁} : stored-parse-returns-goal {𝓁}
 stored-parse-returns known it reads =
     let algorithm = known.if-is_argon2id-2.algorithm in
@@ -397,8 +403,8 @@ stored-parse-returns known it reads =
           rw (same, read.3, read.4) refl
     ]
 
-pub hash_with-returns {𝓁} : hash_with-returns-goal {𝓁}
-hash_with-returns known =
+pub hash_with_salt-returns {𝓁} : hash_with_salt-returns-goal {𝓁}
+hash_with_salt-returns known =
     let it : stored-Stored =
       record { algorithm = known.algorithm-algorithm.result; salt = known.to_vec.result; hash = known.computed-key.result } in
     let same = known.algorithm-algorithm.ensures.same in

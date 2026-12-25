@@ -22,7 +22,7 @@ use stored::Stored;
 /// Why a stored text gives no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unreadable {
-    /// It is no text that `hash` or `hash_with` writes: cut, changed, or of another algorithm.
+    /// It is no text that this crate reads: cut, changed, too long, or of another algorithm, version or spelling.
     Malformed,
     /// It asks for more than `MEMORY_LIMIT` or `WORK_LIMIT`. Nothing was computed.
     TooCostly,
@@ -38,21 +38,31 @@ pub struct NoRandomness;
 #[never_panics]
 pub fn hash(password: &[u8]) -> Result<String, NoRandomness>
     requires { length password.now < 2 ^ 32 }
-    ensures {
-        (text : _) → result ≡ Ok text
-            → (salt : List ℕ) × specs.IsHash password.now salt specs.recommended text
-    }
+    ensures { specs.IsNewHash password.now specs.recommended result }
+{
+    hash_with(password, Cost::recommended())
+}
+
+/// The text to store for a password, at a cost of your own and with a new random salt.
+///
+/// Whoever uses this asks `is_below` with the same cost, not `needs_rehash`.
+#[partial]
+#[unconfined]
+#[never_panics]
+pub fn hash_with(password: &[u8], cost: Cost) -> Result<String, NoRandomness>
+    requires { length password.now < 2 ^ 32 }
+    ensures { specs.IsNewHash password.now cost.algorithm result }
 {
     let mut salt = [0; 16];
     // Linux gives up to 256 bytes at once, without interruption.
     if linux::getrandom(&mut salt, 0) != 16 {
         return Err(NoRandomness);
     }
-    Ok(hash_with(password, &salt, Cost::recommended()))
+    Ok(hash_with_salt(password, &salt, cost))
 }
 
-/// The text to store for a password, with a cost and a salt of your own. No two passwords may share a salt.
-pub fn hash_with(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
+/// The text to store for a password, with a salt of your own: new random bytes for each text, also for the same password.
+pub fn hash_with_salt(password: &[u8], salt: &[u8; 16], cost: Cost) -> String
     requires { length password.now < 2 ^ 32 }
     ensures { specs.IsHash password.now salt.now cost.algorithm result }
 {
@@ -82,19 +92,25 @@ pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
     Ok(is_same(&key, &it.hash))
 }
 
-/// Whether to replace a stored text at the next login: it is weaker than what `hash` makes now, or unreadable.
+/// Whether to replace a stored text at the next login: it `is_below` what `hash` makes now.
 pub fn needs_rehash(stored: &str) -> bool
-    ensures { result ≡ false ↔ specs.IsAsStrong stored.now specs.recommended }
+    ensures { result ≡ false ↔ specs.Reaches stored.now specs.recommended }
 {
-    is_weaker(stored, Cost::recommended())
+    is_below(stored, Cost::recommended())
 }
 
-/// Whether a stored text is of another algorithm than `cost`, or below it in one of its numbers or lengths, or unreadable.
-pub fn is_weaker(stored: &str, cost: Cost) -> bool
-    ensures { result ≡ false ↔ specs.IsAsStrong stored.now cost.algorithm }
+/// Whether a stored text is below `cost` in one of its numbers or has a shorter salt or hash than `hash` makes.
+///
+/// Also true if it is of another algorithm, or if `verify` gives an error for it. It compares number by number and ranks
+/// nothing: a text with more memory and one pass less is below too.
+pub fn is_below(stored: &str, cost: Cost) -> bool
+    ensures { result ≡ false ↔ specs.Reaches stored.now cost.algorithm }
 {
     let Some(it) = stored::read(stored) else { return true };
-    !(it.algorithm.is_at_least(cost.algorithm()) && it.salt.len() >= 16 && it.hash.len() >= 32)
+    !(it.algorithm.is_affordable()
+        && it.algorithm.is_at_least(cost.algorithm())
+        && it.salt.len() >= 16
+        && it.hash.len() >= 32)
 }
 
 fn computed(password: &[u8], salt: &[u8], algorithm: Algorithm, count: usize) -> Vec<u8>
