@@ -3,12 +3,12 @@
 from Prim.Native.Nat use ℕ
 from Rattle.passhash.specs.Calls use IsHash, computed, is_same, verdict
 from Rattle.passhash.specs.Cost use is_affordable
-from Rattle.passhash.specs.Lemmas.Bytes use list_same
+from Rattle.passhash.specs.Lemmas.Bytes use list_same, same_list
 from Rattle.passhash.specs.Text use Reads
-from Rattle.passhash.types use cost-Algorithm, stored-Stored
-from RattleGenerated.Prelude use Ok
+from Rattle.passhash.types use TooCostly, Unreadable, cost-Algorithm, stored-Stored
+from RattleGenerated.Prelude use Err, Ok, Result
 from native.List use length
-from std.Bool use true
+from std.Bool use Bool, cond, false, true
 from std.List use List
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
@@ -23,3 +23,17 @@ own_password password salt algorithm text affordable
       rw (same_algorithm, same_salt, hash_length) (sym is_hash) in
     let allowed : is_affordable it.algorithm ≡ true = ap is_affordable same_algorithm ∙ affordable in
     (it, reads, rw (allowed, again, list_same it.hash) refl)
+
+accepted : (affordable same : Bool)
+    → (let answer : Result Bool Unreadable = cond affordable (Ok same) (Err TooCostly) in answer ≡ Ok true)
+    → same ≡ true
+accepted true same is = cc only is
+accepted false same is = absurd (cc only is)
+
+-- A password is only accepted if it has the stored hash, so another one than the right one only if both have the same hash.
+pub accepted_password : (password : List ℕ) (it : stored-Stored)
+    → verdict password it ≡ Ok true
+    → computed password it.salt it.algorithm (length it.hash) ≡ it.hash
+accepted_password password it is =
+    same_list (computed password it.salt it.algorithm (length it.hash)) it.hash
+      (accepted (is_affordable it.algorithm) (is_same (computed password it.salt it.algorithm (length it.hash)) it.hash) is)
