@@ -22,6 +22,7 @@ draw = random.Random(SEED)
 
 NUMBER = r"(0|[1-9][0-9]{0,9})"
 BASE64 = r"([A-Za-z0-9+/]*)"
+ARGON2ID = re.compile(rf"\$argon2id\$v=19\$m={NUMBER},t={NUMBER},p={NUMBER}\${BASE64}\${BASE64}")
 SCRYPT = re.compile(rf"\$scrypt\$ln={NUMBER},r={NUMBER},p={NUMBER}\${BASE64}\${BASE64}")
 MEMORY_LIMIT = 2**30
 WORK_LIMIT = 2**32
@@ -29,6 +30,10 @@ WORK_LIMIT = 2**32
 
 def shown(data):
     return data.hex() or "-"
+
+
+def spaced(numbers):
+    return " ".join(str(number) for number in numbers)
 
 
 def answers(lines):
@@ -149,26 +154,50 @@ def scrypt_text(password, salt, log_n, r, p, count=32):
     return f"$scrypt$ln={log_n},r={r},p={p}${to_base64(salt)}${to_base64(key)}"
 
 
+def argon2id_text(password, salt, memory, passes, lanes, count=32):
+    return low_level.hash_secret(password, salt, passes, memory, lanes, count, Type.ID).decode()
+
+
+TEXTS = {"scrypt": scrypt_text, "argon2id": argon2id_text}
+
+
 def read(text):
     """The algorithm, its numbers, the salt and the hash. None if the text is malformed."""
-    found = SCRYPT.fullmatch(text)
-    if not found or not text.isascii():
+    if not text.isascii():
         return None
-    log_n, r, p = (int(number) for number in found.groups()[:3])
+    if found := SCRYPT.fullmatch(text):
+        algorithm = "scrypt"
+        log_n, r, p = numbers = tuple(int(number) for number in found.groups()[:3])
+        valid = 1 <= log_n < 64 and 1 <= r < 2**32 and 1 <= p < 2**32
+    elif found := ARGON2ID.fullmatch(text):
+        algorithm = "argon2id"
+        memory, passes, lanes = numbers = tuple(int(number) for number in found.groups()[:3])
+        valid = 1 <= passes < 2**32 and 1 <= lanes < 2**24 and 8 * lanes <= memory < 2**32
+    else:
+        return None
     salt, key = (from_base64(part) for part in found.groups()[3:])
-    if not (1 <= log_n < 64 and 1 <= r < 2**32 and 1 <= p < 2**32):
+    if not valid or salt is None or key is None or not (8 <= len(salt) <= 48 and 12 <= len(key) <= 64):
         return None
-    if salt is None or key is None or not (8 <= len(salt) <= 48 and 12 <= len(key) <= 64):
-        return None
-    return "scrypt", (log_n, r, p), salt, key
+    return algorithm, numbers, salt, key
+
+
+def spent(algorithm, numbers):
+    """The bytes of memory that a hash takes, and those that it mixes."""
+    if algorithm == "argon2id":
+        memory, passes, _ = numbers
+        return 1024 * memory, 1024 * memory * passes
+    log_n, r, p = numbers
+    return 128 * r * (2**log_n + p), 256 * r * 2**log_n * p
 
 
 def is_affordable(algorithm, numbers):
-    log_n, r, p = numbers
-    return 128 * r * (2**log_n + p) <= MEMORY_LIMIT and 256 * r * 2**log_n * p <= WORK_LIMIT
+    memory, work = spent(algorithm, numbers)
+    return memory <= MEMORY_LIMIT and work <= WORK_LIMIT
 
 
 def computed(algorithm, password, salt, numbers, count):
+    if algorithm == "argon2id":
+        return argon2_hash("id", password, salt, *numbers, count)
     return scrypt_hash(password, salt, *numbers, count)
 
 
@@ -182,10 +211,19 @@ def verdict(password, text):
     return "yes" if computed(algorithm, password, salt, numbers, len(key)) == key else "no"
 
 
-def drawn_scrypt(password):
-    salt = draw.randbytes(draw.choice([7, 8, 9, 10, 15, 16, 17, 31, 48, 49]))
-    return scrypt_text(password, salt, draw.randrange(1, 8), draw.randrange(1, 6), draw.randrange(1, 4),
-                       draw.choice([11, 12, 13, 14, 31, 32, 33, 64, 65]))
+def drawn_numbers(algorithm):
+    if algorithm == "argon2id":
+        lanes = draw.randrange(1, 4)
+        return 8 * lanes + draw.randrange(60), draw.randrange(1, 5), lanes
+    return draw.randrange(1, 8), draw.randrange(1, 6), draw.randrange(1, 4)
+
+
+def drawn_text(password):
+    algorithm = draw.choice(list(TEXTS))
+    # The reference Argon2 makes no hash with a salt below 8 bytes.
+    salt = draw.randbytes(draw.choice([7, 8, 9, 10, 15, 16, 17, 31, 48, 49][algorithm == "argon2id":]))
+    count = draw.choice([11, 12, 13, 14, 31, 32, 33, 64, 65])
+    return TEXTS[algorithm](password, salt, *drawn_numbers(algorithm), count)
 
 
 def damaged(text):
@@ -225,6 +263,22 @@ ODD_TEXTS = [
     "$scrypt$ln=1,r=1,p=1$c2FsdHNhbHR$AAAAAAAAAAAAAAAA",
     "$scrypt$ln=1,p=1,r=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=16$m=8,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$m=8,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$t=1,m=8,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=8,t=1,p=1,keyid=AAAA$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=7,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=8,t=0,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=1048577,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=65536,t=65,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=4294967295,t=4294967295,p=16777215$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=4294967295,t=1,p=16777216$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=4294967295,t=1,p=536870912$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2id$v=19$m=4294967304,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2i$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$argon2d$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
+    "$scrypt$v=19$ln=1,r=1,p=1$c2FsdHNhbHQ$AAAAAAAAAAAAAAAA",
     "$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW",
 ]
 
@@ -234,38 +288,45 @@ def verify_cases():
         yield f"verify 61 {shown(text.encode())}", verdict(b"a", text)
     for _ in range(1500):
         password = draw.randbytes(draw.randrange(40))
-        text = drawn_scrypt(password)
+        text = drawn_text(password)
         yield f"verify {shown(password)} {shown(text.encode())}", verdict(password, text)
         other = draw.choice([b"", password + b"\0", password[:-1], draw.randbytes(8)])
         yield f"verify {shown(other)} {shown(text.encode())}", verdict(other, text)
         changed = damaged(text)
         # Nothing that takes long: a change may ask for much more, and still be allowed.
         it = read(changed)
-        if it is None or not is_affordable(*it[:2]) or it[1][0] < 14:
+        if it is None or not is_affordable(*it[:2]) or spent(*it[:2])[1] < 2**26:
             yield f"verify {shown(password)} {shown(changed.encode())}", verdict(password, changed)
 
 
 def hash_with_cases():
-    for _ in range(300):
+    for _ in range(600):
         password, salt = draw.randbytes(draw.randrange(100)), draw.randbytes(16)
-        numbers = draw.randrange(1, 10), draw.randrange(1, 10), draw.randrange(1, 5)
-        given = " ".join(str(number) for number in numbers)
-        yield f"hash_with_scrypt {shown(password)} {salt.hex()} {given}", scrypt_text(password, salt, *numbers)
-    for numbers in [(0, 1, 1), (1, 0, 1), (1, 1, 0), (64, 1, 1), (24, 1, 1), (17, 8, 17), (1, 2**32 - 1, 2**32 - 1)]:
-        given = " ".join(str(number) for number in numbers)
-        yield f"hash_with_scrypt 61 {'00' * 16} {given}", "refused"
+        algorithm = draw.choice(list(TEXTS))
+        numbers = drawn_numbers(algorithm)
+        yield (f"hash_with {algorithm} {spaced(numbers)} {shown(password)} {salt.hex()}",
+               TEXTS[algorithm](password, salt, *numbers))
+    refused = {
+        "scrypt": [(0, 1, 1), (1, 0, 1), (1, 1, 0), (64, 1, 1), (24, 1, 1), (17, 8, 17), (1, 2**32 - 1, 2**32 - 1)],
+        "argon2id": [(7, 1, 1), (8, 0, 1), (8, 1, 0), (8, 1, 2), (2**20 + 1, 1, 1), (2**16, 65, 1),
+                     (2**32 - 1, 2**32 - 1, 2**24 - 1), (2**32 - 1, 1, 2**24), (2**32 - 1, 1, 2**29)],
+    }
+    for algorithm, all_numbers in refused.items():
+        for numbers in all_numbers:
+            yield f"hash_with {algorithm} {spaced(numbers)} 61 {'00' * 16}", "refused"
 
 
 def weaker_cases():
-    for _ in range(300):
-        text = drawn_scrypt(b"a")
+    for _ in range(600):
+        text = drawn_text(b"a")
         if draw.randrange(4) == 0:
             text = damaged(text)
-        least = draw.randrange(1, 8), draw.randrange(1, 6), draw.randrange(1, 4)
+        algorithm = draw.choice(list(TEXTS))
+        least = drawn_numbers(algorithm)
         it = read(text)
-        strong = it and len(it[2]) >= 16 and len(it[3]) >= 32 and all(a >= b for a, b in zip(it[1], least))
-        given = " ".join(str(number) for number in least)
-        yield f"is_weaker_than_scrypt {shown(text.encode())} {given}", "false" if strong else "true"
+        strong = (it and it[0] == algorithm and len(it[2]) >= 16 and len(it[3]) >= 32
+                  and all(a >= b for a, b in zip(it[1], least)))
+        yield f"is_weaker {algorithm} {spaced(least)} {shown(text.encode())}", "false" if strong else "true"
 
 
 def hashes():
