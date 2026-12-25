@@ -6,22 +6,23 @@ from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.passhash.crate.needs use
     base64-from_base64-loop-rest-preserved-goal, base64-from_base64-returns-goal,
-    base64-to_base64-loop-rest-preserved-goal, base64-to_base64-returns-goal,
-    is_same-loop-i-preserved-goal, is_same-returns-goal, is_same-returns-then-len-len-goal,
-    computed-scrypt-requires-clause-valid-goal, cost-impl-Algorithm-is_affordable-overflow_add-n-goal,
-    cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal, cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal,
+    base64-to_base64-loop-rest-preserved-goal, base64-to_base64-returns-goal, is_same-loop-i-preserved-goal,
+    is_same-returns-goal, is_same-returns-then-len-len-goal, computed-scrypt-requires-clause-valid-goal,
+    cost-impl-Algorithm-is_affordable-overflow_add-n-goal,
+    cost-impl-Algorithm-is_affordable-overflow_add-n-in-Scrypt-goal,
+    cost-impl-Algorithm-is_affordable-overflow_mul-r-then-r-memory_limit-3-goal,
     cost-impl-Algorithm-is_affordable-overflow_mul-r-in-Scrypt-goal,
-    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal, cost-impl-Algorithm-is_affordable-returns-goal, hash_with_salt-returns-goal,
-    stored-parse-returns-goal, stored-read-returns-then-len-gt256-clause-complete-goal,
-    stored-cut-returns-goal, stored-cut-returns-then-text-mark-goal,
-    stored-named_number-returns-goal, stored-number-loop-digit-preserved-goal,
-    stored-number-returns-goal
+    cost-impl-Algorithm-is_affordable-returns-then-log_n-ge24-goal,
+    cost-impl-Algorithm-is_affordable-returns-goal, hash_with_salt-returns-goal, stored-parse-returns-goal,
+    stored-read-returns-then-len-gt256-clause-complete-goal, stored-cut-returns-goal,
+    stored-cut-returns-then-text-mark-goal, stored-named_number-returns-goal,
+    stored-number-loop-digit-preserved-goal, stored-number-returns-goal
 from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
 from Rattle.passhash.specs.Base64 use symbol, to_base64
 from Rattle.passhash.specs.Cost use is_affordable, is_valid
 from Rattle.passhash.specs.Lemmas.Base64 use
-    base64_lacks, encoded, first_three, just_one, just_two, no_byte, pushed_four, pushed_three, pushed_two, read_group, read_none, read_one, read_two,
-    to_base64-group, to_base64-nil, to_base64-one, to_base64-two
+    base64_lacks, encoded, first_three, just_one, just_two, no_byte, pushed_four, pushed_three, pushed_two,
+    read_group, read_none, read_one, read_two, to_base64-group, to_base64-nil, to_base64-one, to_base64-two
 from Rattle.passhash.specs.Lemmas.Bytes use all_compared, one_more, other_length
 from Rattle.passhash.specs.Lemmas.Costs use affordable_numbers, few_blocks, memory_fits, too_many
 from Rattle.passhash.specs.Lemmas.Fields use

@@ -4,24 +4,23 @@ from Prim.Native.Nat use bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/�
 from Rattle.core.specs.Lemmas.Auto use with_elements
 from Rattle.kdf.crate.invariants use place
 from Rattle.kdf.crate.needs use
-    hmac-hmac_with_block-returns-goal, hmac-whole_block-returns-goal,
-    hmac-xor_each-loop-i-preserved-goal, pbkdf2-block-loop-latest-preserved-goal, pbkdf2-derived-returns-goal, pbkdf2-xor-loop-i-preserved-goal, salsa20-double_round-returns-goal,
-    salsa20-salsa20_8-loop-i-preserved-goal, scrypt-block_mix-loop-i-preserved-goal,
-    scrypt-block_mix-loop-k-preserved-goal, scrypt-block_mix-returns-goal,
-    scrypt-ro_mix-loop-mixed-2-preserved-goal, scrypt-ro_mix-loop-mixed-preserved-goal,
-    scrypt-scrypt-index-requires-goal, scrypt-scrypt-loop-i-preserved-goal,
-    scrypt-scrypt-ro_mix-requires-clause-block-goal,
-    scrypt-scrypt-returns-goal, scrypt-scrypt-words_of-blocks-requires-goal,
-    scrypt-xor-loop-i-preserved-goal, scrypt-xor-returns-goal
+    hmac-hmac_with_block-returns-goal, hmac-whole_block-returns-goal, hmac-xor_each-loop-i-preserved-goal,
+    pbkdf2-block-loop-latest-preserved-goal, pbkdf2-derived-returns-goal, pbkdf2-xor-loop-i-preserved-goal,
+    salsa20-double_round-returns-goal, salsa20-salsa20_8-loop-i-preserved-goal,
+    scrypt-block_mix-loop-i-preserved-goal, scrypt-block_mix-loop-k-preserved-goal,
+    scrypt-block_mix-returns-goal, scrypt-ro_mix-loop-mixed-2-preserved-goal,
+    scrypt-ro_mix-loop-mixed-preserved-goal, scrypt-scrypt-index-requires-goal,
+    scrypt-scrypt-loop-i-preserved-goal, scrypt-scrypt-ro_mix-requires-clause-block-goal,
+    scrypt-scrypt-returns-goal, scrypt-scrypt-words_of-blocks-requires-goal, scrypt-xor-loop-i-preserved-goal,
+    scrypt-xor-returns-goal
 from Rattle.kdf.specs.Hmac use hmac, whole_block, xor_each
 from Rattle.kdf.specs.Lemmas.Parts use
     at_part, between-part, between-replaced, grown, halves, replaced, replaced-here, replaced-other
 from Rattle.kdf.specs.Lemmas.Steps use
-    blocks-next, blocks-zero, bytes_of-cons, bytes_of-nil, chain-next, chain-zero,
-    double_rounds-next, double_rounds-zero, integerify-low, joined-next, joined-zero,
-    looked_up-next, looked_up-zero, map-fill, map-next, mixed-next, mixed-zero, mixing-next,
-    mixing-zero, table-next, table-zero, words_of-done, words_of-next, zip-fill, zip-next, zip-nil,
-    zip-update
+    blocks-next, blocks-zero, bytes_of-cons, bytes_of-nil, chain-next, chain-zero, double_rounds-next,
+    double_rounds-zero, integerify-low, joined-next, joined-zero, looked_up-next, looked_up-zero, map-fill,
+    map-next, mixed-next, mixed-zero, mixing-next, mixing-zero, table-next, table-zero, words_of-done,
+    words_of-next, zip-fill, zip-next, zip-nil, zip-update
 from Rattle.kdf.specs.Pbkdf2 use blocks, chain, derived, mixed, xor
 from Rattle.kdf.specs.Salsa20 use double_round, double_rounds, salsa20_8
 from Rattle.kdf.specs.Scrypt use
