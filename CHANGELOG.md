@@ -14,7 +14,7 @@ New are parts that other libraries here had in copies of their own. None of them
 - The proved build checks the definitions of SHA-384, HMAC, PBKDF2, scrypt and ChaCha20 with published examples too.
 - **One program can't link two copies.** ratchet up to 0.4.0 has a `sha2_512` of its own, and vintage up to 0.3.0 and kdbx up to 0.4.0 have a `chacha20`. Beside them, leave
   the new target of that name out, or take their next version.
-- [What passhash promises](docs/guarantees.md) says that the refusal of a costly text is proved, and that it comes before any computing is read in the code.
+- Proved now: `verify_within` computes a hash only if both of your limits hold. Before, the proof let a refusal come after the work, though the code never did that.
 
 ## 0.2.1 - 2026-12-26
 
