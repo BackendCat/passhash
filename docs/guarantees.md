@@ -31,7 +31,7 @@ limits would still meet it.
 |---|---|---|
 | `verify` accepts the text of `hash` for its password | proof, tests | `hash` (`IsNewHash`), `lemmas/Agreement.antt` (`own_password`); `new_hashes` |
 | The text has a salt of 16 bytes that the system gave in answer to `getrandom`. Without them there is an error and no text | proof, tests with a kernel that refuses | `IsNewHash`; `failing_randomness` |
-| Two texts for one password differ | tests on ten texts for each kind of call; the rest is the system's randomness | `new_hashes` |
+| `hash` and `hash_with` request fresh salt. Equal passwords, salt and cost give identical records | ten samples per call | `new_hashes` |
 | The whole password counts, at any length below 4 GiB, with zero bytes and without a cut after byte 72. In scrypt texts it counts as [HMAC takes it](#what-we-do-not-promise) | proof, tests | `hash_with_salt` (`IsHash`); `hash_with_salt_cases` |
 | The text has no part of the password in it, only the algorithm, its numbers, the salt and the hash | proof | `IsHash` (`written`) |
 | It is ASCII without blanks or quotes, 97 bytes long from `hash` and at most 101 from `hash_with` | proof of its form; the lengths are counted by hand | `specs/Text.antt` (`written`) |
