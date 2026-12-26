@@ -55,7 +55,8 @@ A password is bytes, here the UTF-8 of a string. A login has to encode it as the
 UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 ```
 
-`hash` requests fresh random salt. Reusing the salt in `hash_with_salt` can repeat a record. Use a revision counter too if a row can return to an earlier value. If no row changes, leave it: the text that is there is newer. If you end a user's sessions when the password changes, read the row and check the password again.
+`hash` requests fresh random salt. Reusing salt with `hash_with_salt` can repeat a record. Add a revision counter if a row can return to an earlier value.
+If no row changes, leave it alone. The account may be gone or changed. Recheck it before starting a session.
 
 - **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and the right password can fail.
 - **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
