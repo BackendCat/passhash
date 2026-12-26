@@ -12,7 +12,7 @@ New are parts that other libraries here had in copies of their own. None of them
 - `kdf::mac::verify` compares a message code that somebody sent. Use it and not `==`, whose time can tell how much of a forged code is right.
 - `sealing/chacha20`: the cipher alone, without authentication. It does not notice a block number that is used twice, or that the numbers start over.
 - The proved build checks the definitions of SHA-384, HMAC, PBKDF2, scrypt and ChaCha20 with published examples too.
-- **One program can't link two copies.** ratchet up to 0.4.0 has a `sha2_512` of its own, and vintage up to 0.3.0 and kdbx up to 0.4.0 have a `chacha20`. Beside them, leave
+- **One program can't link two copies.** ratchet up to 0.4.0 has a `sha2_512` of its own, and vintage up to 0.3.0 and kdbx up to 0.3.0 have a `chacha20`. Beside them, leave
   the new target of that name out, or take their next version.
 - Proved now: `verify_within` computes a hash only if both of your limits hold. Before, the proof let a refusal come after the work, though the code never did that.
 
