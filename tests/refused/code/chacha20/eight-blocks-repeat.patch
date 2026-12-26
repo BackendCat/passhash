@@ -1,0 +1,14 @@
+Every batch of eight blocks is numbered like the first one, so the key stream repeats after 512 bytes.
+Refused: (sym known.loop-lane.invariant.1)
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -20,7 +20,7 @@
+     let mut rest = text;
+     let mut number = first;
+     'batches: while rest.len() >= 512 {
+-        let state = eight::blocks(key, number, nonce);
++        let state = eight::blocks(key, first, nonce);
+         for lane in 0..8 {
+             let bytes = eight::combine(&state, lane, rest);
+             combined.extend_from_slice(&bytes);

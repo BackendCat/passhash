@@ -10,9 +10,11 @@
 
 mod eight;
 
-/// Encrypts, and decrypts what it encrypted. A second text under the same key and nonce would give both away.
+/// Encrypts, and decrypts what it encrypted. It does not notice a change of the text.
 ///
-/// `first` is the number of the first block. Numbers start over after 2^32 blocks, so no text may be longer than 256 GiB.
+/// `first` is the number of the first block of 64 bytes. **No number may be used twice under one key and nonce**, or the texts give
+/// each other away. So a text in pieces has whole blocks in each piece but the last, and `first` goes up by their number.
+/// Behind 2^32 - 1 the numbers start over at 0: a text may have 2^32 - `first` blocks. Neither is checked.
 pub fn chacha20(key: &[u8; 32], first: u32, nonce: &[u8; 12], text: &[u8]) -> Vec<u8>
     ensures { result ≡ specs.chacha20 key.now first nonce.now text.now }
 {

@@ -1,0 +1,14 @@
+A message code of which only the first half is compared.
+Refused: take_of_length-le left {i = i} (omega known.loop-i-test.is)
+
+--- a/src/mac.rt
++++ b/src/mac.rt
+@@ -55,7 +55,7 @@
+     ensures { (result ≡ true) ↔ (left.now ≡ right.now) }
+ {
+     let mut difference = 0;
+-    for i in 0..32 {
++    for i in 0..16 {
+         difference |= left[i] ^ right[i];
+     }
+     difference == 0

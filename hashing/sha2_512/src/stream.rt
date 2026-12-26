@@ -33,6 +33,7 @@ pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
     Some(Parts { state, rest, count })
 }
 
+/// Takes nothing away: more can be added to `parts` afterwards.
 pub fn finish(parts: &Parts) -> [u8; 64]
     ensures { (message : List ℕ) → specs.Holds parts.now message → result ≡ specs.sha512 message }
 {

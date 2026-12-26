@@ -18,7 +18,7 @@ in `.cache/upstream`, at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` and w
 ```sh
 bazel build //:passhash //hashing/... //sealing/... //examples/... //tests/parts  # with all proofs. The first time: minutes, up to 14 GiB of memory
 bazel-bin/tests/parts/parts
-tests/refused/code.sh                                   # plants 21 bugs, which the proved build has to refuse: 2 minutes
+tests/refused/code.sh                                   # plants 26 bugs, which the proved build has to refuse: 2 minutes
 python3 tests/readme.py                                 # the README shows its examples as the files have them
 ```
 

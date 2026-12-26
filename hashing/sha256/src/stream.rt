@@ -16,7 +16,7 @@ pub fn start() -> Parts
     Parts { state: INITIAL_STATE, rest: Vec::new(), count: 0 }
 }
 
-/// `None` if the message gets too long for a `usize`.
+/// `None` if the message gets too long for a `usize`. SHA-256 itself ends at 2^61 bytes: behind that, the hash is not the standard's.
 pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
     ensures overflow { result ≡ None ↔ 2 ^ 64 ≤ parts.count + length bytes.now }
     ensures value { (before : List ℕ) (p : _) → specs.Holds parts before → result ≡ Some p → specs.Holds p (before ++ bytes.now) }
@@ -33,6 +33,7 @@ pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
     Some(Parts { state, rest, count })
 }
 
+/// Takes nothing away: more can be added to `parts` afterwards.
 pub fn finish(parts: &Parts) -> [u8; 32]
     ensures { (message : List ℕ) → specs.Holds parts.now message → result ≡ specs.sha256 message }
 {

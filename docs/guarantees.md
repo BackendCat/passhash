@@ -1,7 +1,7 @@
 # What passhash promises
 
 The rows are about the 0.3.0 checkout. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
-same code, built without proofs, with Python's hashlib and the reference Argon2. The split and cipher tests use the proved binary in `tests/parts`. Other tests are functions of `tests/compare.py`, if no other file is named.
+same code, built without proofs, with Python's hashlib and the reference Argon2. `tests/parts` is a proved program. Other tests are functions of `tests/compare.py`, if no other file is named.
 *Nothing*: we mean it, and no check of ours holds it.
 
 A contract for `verify` alone would be kept by a library that calls every text damaged. Here it says for which texts that is the answer, and that good
@@ -59,24 +59,27 @@ texts of other programs are taken is tested.
 | Promise | Held by | Where |
 |---|---|---|
 | Argon2 d, i and id, scrypt, PBKDF2 and HMAC with SHA-256, SHA-256 and BLAKE2b give what the definitions say, for each input that their `requires` allows | proof | `ensures value` of each |
-| The definitions are those of the standards | tests with the standards' examples and with thousands of random inputs | `vectors`, `argon2_cases`, `argon2_with_secret_cases`, `scrypt_cases`, `pbkdf2_cases` |
+| The definitions are those of the standards | proof for published examples of SHA-256, BLAKE2b, HMAC, PBKDF2 and scrypt. Tests with more of them, and with thousands of random inputs | `lemmas/Examples.antt` of each; `vectors`, `argon2_cases`, `argon2_with_secret_cases`, `scrypt_cases`, `pbkdf2_cases` |
 
 **Hash a file or authenticate a message**
 
 | Promise | Held by | Where |
 |---|---|---|
 | SHA-384 and SHA-512 give the digest of the whole slice under the FIPS 180-4 definitions here | proof | `sha2_512`, `sha384` and `sha512` contracts |
-| The standard examples give the published bytes | proof for SHA-512, tests for SHA-384 | `sha2_512/lemmas/Examples.antt`, `tests/parts` (`main`, abc) |
+| These definitions are the standard's | proof for its examples, tests with random messages against hashlib | `sha2_512/lemmas/Examples.antt`; `sha512_cases` |
 | `start` represents empty input and `sha256::start_after` includes exactly the supplied block | proof | `stream-start-returns`, `stream-start_after-returns` |
 | SHA-256, SHA-512 and HMAC-SHA-256 accept the next slice exactly when the total byte count fits in 64 bits, including the 64-byte HMAC prefix | proof | `add` (`overflow`) in both `stream.rt` files and `mac.rt`, `mac-start-returns` |
 | Finishing after successful additions gives the one-shot answer on their concatenation with the original key for HMAC | proof | `Holds`, `stream-add-returns`, `stream-finish-returns`, `mac-add-returns`, `mac-finish-returns` |
-| Empty input, split padding blocks and a long HMAC key work | tests | `tests/parts/src/main.rt` (`main` and `in_parts`) |
+| `kdf::mac::verify` says yes exactly to the code of the message under the key, all 32 bytes of it | proof, tests | `mac-verify-returns`; `cases_in_parts` |
+| Neither a jump nor an address in that comparison depends on the bytes of a code | tests: the script of `verify` | `tests/constant_time.py` |
+| Empty input, empty parts, split padding blocks and a long HMAC key work | tests | `tests/parts/src/main.rt` (`main` and `in_parts`); `cases_in_parts` |
 
 **Combine text with a ChaCha20 stream**
 
 | Promise | Held by | Where |
 |---|---|---|
-| `mask` gives 64 bytes for the supplied block number and `chacha20` starts there, including across eight-block batches | proof, tests | `sealing/chacha20/src/lib.rt` contracts, `lemmas/Examples.antt` (`zero_key`), `tests/parts` (`main`) |
+| `mask` gives 64 bytes for the supplied block number and `chacha20` starts there, including across eight-block batches | proof, tests | contracts in `sealing/chacha20/src/lib.rt`; `chacha20_cases`, `tests/parts` (`main`) |
+| The definition is that of RFC 8439 | proof for its examples, tests with random texts against OpenSSL | `sealing/chacha20/lemmas/Examples.antt`; `chacha20_cases` |
 | A second call on the result with the same arguments restores every byte | proof | `sealing/chacha20/lemmas/Back.antt` (`back`) |
 
 **In any program**
@@ -115,8 +118,9 @@ texts of other programs are taken is tested.
 
 ## What we do not promise
 
-- **Authentication from ChaCha20.** Use an authenticated format such as age for files. Never reuse a nonce with a key.
-  Block numbers wrap. Keep the number of 64-byte blocks at most 2^32 minus the first number.
+- **Authentication from ChaCha20, or a check of its numbers.** Use an authenticated format such as age for files. No call notices a
+  block number that is used twice under one key and nonce. That happens with a second text, with a piece whose `first` was not
+  raised, and behind number 2^32 - 1, where 0 follows (`numbers_start_over`). Keep the 64-byte blocks at most 2^32 minus `first`.
 - **Unlimited input.** For SHA-256 use fewer than 2^61 bytes. For HMAC apply that bound to the key and to the message plus
   64 bytes. The encoded bit length wraps before the byte counter overflows.
 - **Fixed memory during addition.** A partial block can require a temporary copy of the next slice. Feed bounded chunks.

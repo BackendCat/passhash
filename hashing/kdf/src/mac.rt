@@ -29,6 +29,7 @@ pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
     Some(Parts { inner, outer })
 }
 
+/// The code. To check one that somebody sent, use `verify`: the time of `==` can tell how much of it is right.
 pub fn finish(parts: &Parts) -> [u8; 32]
     ensures {
         (key message : List ℕ) → specs.hmac.Holds parts.now key message → result ≡ specs.hmac.hmac key message

@@ -1,0 +1,14 @@
+The length behind a message in parts is that of its last part.
+Refused: known.checked_add-count.ensures.value
+
+--- a/src/stream.rt
++++ b/src/stream.rt
+@@ -22,7 +22,7 @@
+     ensures value { (before : List ℕ) (p : _) → specs.Holds parts before → result ≡ Some p → specs.Holds p (before ++ bytes.now) }
+ {
+     let Parts { mut state, rest, count } = parts;
+-    let count = count.checked_add(bytes.len())?;
++    let count = 0_usize.checked_add(bytes.len())?;
+     let mut tail = rest;
+     let rest = if tail.is_empty() {
+         hash_whole_blocks(&mut state, bytes).to_vec()

@@ -8,8 +8,8 @@ import sys
 root = pathlib.Path(__file__).parent.parent
 pages = "\n".join((root / page).read_text() for page in ("README.md", "docs/passwords.md"))
 blocks = re.findall(r"<!-- example: (\S+) (\d+)-(\d+) -->\n```\w*\n(.*?)```\n", pages, re.DOTALL)
-if len(blocks) != 3:
-    sys.exit(f"Documentation has {len(blocks)} blocks from files, and 3 are expected")
+if len(blocks) != 4:
+    sys.exit(f"Documentation has {len(blocks)} blocks from files, and 4 are expected")
 for name, first, last, shown in blocks:
     lines = (root / name).read_text().splitlines(keepends=True)
     if "".join(lines[int(first) - 1 : int(last)]) != shown:
