@@ -32,7 +32,7 @@ texts of other programs are taken is tested.
 | A text has one spelling: no zero in front of a number, padding, blank, line end or other order | proof, tests | `Reads`; `verify_cases` (`ODD_TEXTS`, `damaged`) |
 | Argon2id texts of argon2-cffi are taken, and so are those of others that write the same form, within the limits | tests with argon2-cffi; **nothing** for PHP, Go and libsodium | `verify_cases` |
 | scrypt texts in the form `$scrypt$ln=..,r=..,p=..$` are taken | tests against OpenSSL's hashes; for passlib the form was compared by hand | `verify_cases` |
-| `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. Such a text is refused before anything is computed | proof of the numbers and the refusal; tests for the memory | `is_within`, `verdict_within`; `limit_cases`, `verify_within_cases`, `memory` |
+| `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. Such a text is refused before anything is computed | proof of the formulas, refusal and that the call to `computed` in `verify_within` requires both limits to hold. A test checks memory on refusal. Check for other derivations by reading the code | `is_within`, `verdict_within`, `computed` (within), `proofs/Invariants.antt`; `refusal_memory`, `limit_cases`, `verify_within_cases`, `memory` |
 | `verify_within` takes any limits, none of its numbers overflows, and a text within them is computed, also RFC 9106's first choice and scrypt with ln=20 | proof, tests | `Algorithm::memory`, `Algorithm::work`, `kdf::scrypt`; `verify_within_cases` |
 | At the limits of `verify` that takes some seconds: 2.3 for Argon2id, and up to 5.8 for scrypt with small blocks | nothing, measured on one laptop | `tests/speed.py` |
 | Neither a jump nor an address in the comparison of two hashes depends on their bytes, so its time does not tell where they differ | tests: a script follows the bytes through the machine code, of the proved program too | `tests/constant_time.py` |
@@ -45,7 +45,7 @@ texts of other programs are taken is tested.
 | Each such text is found, scrypt texts among them | proof, tests | `needs_rehash` (`value`); `needs_rehash_cases` |
 | The same for a cost of your own, with `needs_rehash_with` | proof, tests | `needs_rehash_with`; `needs_rehash_with_cases` |
 | `needs_rehash` is false for what `hash` has just made, and `needs_rehash_with` for what `hash_with` made at that cost | proof, tests | `lemmas/Agreement.antt` (`new_text_is_kept`); `new_hashes` |
-| `is_below` is false only for a text that `verify` can compute and that reaches the cost in each number, with a salt of 16 bytes and a hash of 32. What `hash_with` made at that cost does | proof, tests | `is_below` (`Reaches`), `new_text_reaches`; `is_below_cases`, `new_hashes` |
+| `is_below` is false only for a text that `verify` can compute and that reaches the cost in each number, with at least 16 bytes of salt and at least 32 bytes of hash. What `hash_with` made at that cost does | proof, tests | `is_below` (`Reaches`), `new_text_reaches`; `is_below_cases`, `new_hashes` |
 
 **Choose a cost**
 

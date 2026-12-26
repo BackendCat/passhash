@@ -6,7 +6,7 @@ from Rattle.passhash.types use cost-Algorithm, cost-Cost
 from native.Bool use leb, ltb
 from std.Bool use Bool, false, true, ◌&&◌
 from std.Option use Option, none, some
-from std.Path use ◌≡◌
+from std.Path use refl, ◌≡◌
 
 -- Argon2id: RFC 9106, section 3.1. scrypt: RFC 7914, section 6, where N is a power of two above 1, and its exponent is
 -- stored. RFC 7914 also wants N < 2^(16 r), and this takes N above that too. A PHC string has at most 255 lanes, and the
@@ -51,3 +51,10 @@ is_at_least (Scrypt log_n r p) (Scrypt least_log_n least_r least_p) =
 abbrev pub IsCost : cost-Algorithm → Option cost-Cost → Type 0
 IsCost algorithm (some it) = it.algorithm ≡ algorithm
 IsCost algorithm none = ¬ ((is_valid algorithm ≡ true) × (is_affordable algorithm ≡ true))
+
+-- RFC 9106, section 3.1. Two lanes require at least 16 KiB.
+at-minimum : is_valid (Argon2id 16 1 2) ≡ true
+at-minimum = refl
+
+below-minimum : is_valid (Argon2id 15 1 2) ≡ false
+below-minimum = refl

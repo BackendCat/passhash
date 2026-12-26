@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌
 from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
 from Rattle.passhash.crate.given use
     base64-from_base64-given, base64-to_base64-given, is_same-given, stored-cut-given,
-    stored-number-given
+    stored-number-given, hash_with_salt-given, verify_within-given
 from Rattle.passhash.specs.Base64 use AreBytes, to_base64
 from Rattle.passhash.specs.Lemmas.Base64 use Rest
 from native.List use get_elem?, length, take
@@ -48,4 +48,15 @@ abbrev pub stored-cut {𝓁} : stored-cut-given {𝓁, _}
 stored-cut = record {
   loop-i = λ now. (j : ℕ) → j < now.i → get_elem? now.text.now j ≢ some now.mark;
   loop-i-measure = λ now. length now.text - now.i;
+}
+
+-- The call that derives a key has to fit the limits on entry, even if its result is discarded.
+abbrev pub verify_within {𝓁} : verify_within-given {𝓁}
+verify_within = record {
+  computed-key-ghosts = λ args. record { budget = (args.memory_limit, args.work_limit) };
+}
+
+abbrev pub hash_with_salt {𝓁} : hash_with_salt-given {𝓁}
+hash_with_salt = record {
+  computed-key-ghosts = λ _. record { budget = (2 ^ 30, 2 ^ 32) };
 }

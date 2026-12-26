@@ -1,0 +1,18 @@
+The caller gets the same refusal, after paying for the whole hash.
+Refused: goal computed-key-requires-clause-within
+
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -112,4 +112,4 @@
+     let Some(it) = stored::read(stored) else { return Err(Unreadable::Malformed) };
+-    if !it.algorithm.is_within(memory_limit, work_limit) {
++    if !it.algorithm.is_within(memory_limit, u64::MAX) {
+         return Err(Unreadable::TooCostly);
+     }
+@@ -117,3 +117,6 @@
+     let key = computed(password, &it.salt, it.algorithm, it.hash.len());
++    if !it.algorithm.is_within(memory_limit, work_limit) {
++        return Err(Unreadable::TooCostly);
++    }
+     Ok(is_same(&key, &it.hash))
+ }

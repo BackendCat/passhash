@@ -12,7 +12,7 @@ from std.Bool use Bool, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌≢◌
 from std.Option use some
-from std.Path use ◌≡◌
+from std.Path use refl, ◌≡◌
 
 abbrev pub decimal : ℕ → List ℕ
 decimal = of_natural
@@ -48,3 +48,11 @@ Lacks mark text = (i : ℕ) → get_elem? text i ≢ some mark
 
 abbrev pub is_digit : ℕ → Bool
 is_digit byte = leb 48 byte && leb byte 57
+
+-- The lengths required by Reaches are lower bounds.
+longer-fields : is_well_formed (record {
+    algorithm = Argon2id 16 1 2;
+    salt = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ];
+    hash = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+  }) ≡ true
+longer-fields = refl

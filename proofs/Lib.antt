@@ -347,7 +347,7 @@ cost-impl-Algorithm-work-returns known =
 
 pub computed-scrypt-requires-clause-valid {𝓁} :
     computed-scrypt-requires-clause-valid-goal {𝓁}
-computed-scrypt-requires-clause-valid known =
+computed-scrypt-requires-clause-valid _ known =
     let it = known.in-Scrypt in
     (scrypt_numbers it.log_n it.r it.p (address_space known.target) known.wide_words.address_space
       (sym (ap is_valid it.is) ∙ known.requires.algorithm)
@@ -355,7 +355,7 @@ computed-scrypt-requires-clause-valid known =
 
 pub computed-scrypt-requires-clause-memory {𝓁} :
     computed-scrypt-requires-clause-memory-goal {𝓁}
-computed-scrypt-requires-clause-memory known =
+computed-scrypt-requires-clause-memory _ known =
     let it = known.in-Scrypt in
     (scrypt_numbers it.log_n it.r it.p (address_space known.target) known.wide_words.address_space
       (sym (ap is_valid it.is) ∙ known.requires.algorithm)

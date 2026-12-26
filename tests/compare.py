@@ -550,6 +550,18 @@ def measured_memory(line):
     return int(re.search(r"VmHWM:\s+(\d+) kB", status)[1])
 
 
+def refusal_memory():
+    """An extra recommended hash before TooCostly would touch 19 MiB even with zero limits."""
+    text = argon2id_text(b"a", bytes(16), 19456, 2, 1)
+    line = f"verify_within 0 0 61 {shown(text.encode())}"
+    if answers([line]) != ["too costly"]:
+        sys.exit("expected TooCostly with zero limits")
+    extra = peak_memory(line) - peak_memory("sha256 61")
+    if extra > 1024:
+        sys.exit(f"refusal used {extra} extra KiB with zero limits")
+    print("zero limits: refusal within 1 MiB of an idle driver")
+
+
 def memory():
     """The memory that `spent` gives is what a hash takes. SHA-256 of the same password shows what the driver takes."""
     slack = 1024
@@ -587,4 +599,5 @@ new_hashes("hash", "hash", *RECOMMENDED)
 new_hashes("hash_with, Argon2id", "hash_with argon2id 100 3 2", "argon2id", (100, 3, 2))
 new_hashes("hash_with, scrypt", "hash_with scrypt 4 8 2", "scrypt", (4, 8, 2))
 failing_randomness()
+refusal_memory()
 memory()

@@ -166,6 +166,8 @@ pub fn is_below(stored: &str, cost: Cost) -> bool
 }
 
 fn computed(password: &[u8], salt: &[u8], algorithm: Algorithm, count: usize) -> Vec<u8>
+    ghost budget: { ℕ × ℕ }
+    requires within { specs.is_within algorithm budget.0 budget.1 ≡ true }
     requires password { length password.now < 2 ^ 32 }
     requires salt { length salt.now ≤ 48 }
     requires count { (4 ≤ count) × (count ≤ 64) }
