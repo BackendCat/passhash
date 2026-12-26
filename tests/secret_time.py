@@ -12,7 +12,7 @@ It says something about the runs of SPEC alone, and nothing about a processor th
 It needs `valgrind`, `gdb`, `nm` and `objdump`. The lines of SPEC, with `#` for a comment:
 
     call WORD..                            a line for the program's input
-    argument WORD                          an argument of the program
+    run WORD..                             one run with these arguments, in the folder of SPEC. Without this line: one, with none
     crate NAME                             its functions have no division but the allowed ones
     secret FUNCTION ADDRESS ; LENGTH       expressions of gdb, evaluated when the function is entered: `secret f $rdi ; 32`
     public FUNCTION ADDRESS ; LENGTH       the same bytes aren't secret from here on, such as a public key
@@ -26,6 +26,7 @@ import bisect
 import collections
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,7 @@ def read_spec(path):
         kind, _, rest = line.partition(" ")
         if kind and not kind.startswith("#"):
             lines[kind].append(rest.strip())
-    unknown = set(lines) - {"call", "argument", "crate", "secret", "public", "allow"}
+    unknown = set(lines) - {"call", "run", "crate", "secret", "public", "allow"}
     if unknown:
         sys.exit(f"{path}: no such line: {', '.join(sorted(unknown))}")
     return lines
@@ -54,7 +55,7 @@ def read_spec(path):
 
 class Program:
     def __init__(self, path):
-        self.path = path
+        self.path = str(Path(path).resolve())
         symbols = [line.split() for line in output("nm", path).splitlines()]
         self.functions = sorted((int(it[0], 16), it[2]) for it in symbols if len(it) == 3 and it[1] in "tT")
         self.starts = [start for start, _ in self.functions]
@@ -98,15 +99,15 @@ def gdb_script(program, marks, valgrind):
     return "\n".join(lines) + "\n"
 
 
-def run(program, spec, marks, folder):
+def run(program, spec, arguments, marks, folder, place):
     log = folder / "memcheck"
     calls = folder / "calls"
     calls.write_text("".join(call + "\n" for call in spec["call"]))
     with calls.open() as given:
         valgrind = subprocess.Popen(
             ["valgrind", "--vgdb=yes", "--vgdb-error=999999", "--vgdb-stop-at=startup", f"--log-file={log}", "--num-callers=6",
-             "--error-limit=no", "--track-origins=yes", "--leak-check=no", program.path, *spec["argument"]],
-            stdin=given, stdout=subprocess.PIPE, text=True)
+             "--error-limit=no", "--track-origins=yes", "--leak-check=no", program.path, *arguments],
+            stdin=given, cwd=place, stdout=subprocess.PIPE, text=True, errors="replace")
     try:
         time.sleep(1)
         script = folder / "gdb"
@@ -151,10 +152,16 @@ def main(spec_path, program_path):
     if wrong:
         sys.exit("\n".join(wrong))
 
-    with tempfile.TemporaryDirectory(prefix="secret-time-") as folder:
-        log, moved, entered, printed = run(program, spec, marks, Path(folder))
     found, origins = collections.defaultdict(set), collections.defaultdict(set)
-    for kind, place, offset, origin in [*places(program, log, moved), *program.divisions(set(spec["crate"]))]:
+    entered, looked = collections.Counter(), list(program.divisions(set(spec["crate"])))
+    for arguments in spec["run"] or [""]:
+        with tempfile.TemporaryDirectory(prefix="secret-time-") as folder:
+            log, moved, now, printed = run(program, spec, shlex.split(arguments), marks, Path(folder), Path(spec_path).parent)
+        entered.update(now)
+        looked += places(program, log, moved)
+        if os.environ.get("SECRET_TIME_PRINTED"):
+            print(printed, end="")
+    for kind, place, offset, origin in looked:
         found[kind, place].add(offset)
         origins[kind, place].add(origin)
     allowed = {(kind, place): int(count) for kind, place, count, _ in (line.split(None, 3) for line in spec["allow"])}
@@ -163,8 +170,6 @@ def main(spec_path, program_path):
     wrong += [f"{kind} in {place}, at {' '.join(f'{it:x}' for it in sorted(offsets))}, by {' '.join(sorted(origins[kind, place]))}"
               for (kind, place), offsets in sorted(found.items()) if len(offsets) > allowed.get((kind, place), 0)]
     wrong += [f"allowed, but not found: {' '.join(it)}" for it in allowed if it not in found]
-    if os.environ.get("SECRET_TIME_PRINTED"):
-        print(printed, end="")
     for line in wrong:
         print(line)
     print(f"{Path(spec_path).name}: {sum(entered.values())} calls followed into {len(entered)} functions, "
