@@ -3,10 +3,7 @@
 Stores the passwords of a server as [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) hashes, checks them at login, and says when a stored one should be renewed. For [Rattle](https://github.com/anthropics/rattle) programs.<br>
 Proved: `verify` says yes only to a password with the stored hash, and always to the one that `hash` made the text for.
 
-Use the Rattle library with `bazel_dep(name = "passhash")` and the
-[overrides and caller](docs/first-use.md). Count `verify_within` returning `Ok(false)` as one failed login.
-In that project, `bazel build //:check && "$PWD/bazel-bin/check"` prints `one failed login`.
-Check [what can change](docs/guarantees.md#using-another-release) before updating.
+To use it in your own Rattle project, copy the [complete example](docs/first-use.md) and build it. Before you move to a newer version, read [what can change](docs/guarantees.md#using-another-release).
 
 [![proved build](https://github.com/BackendCat/passhash/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/passhash/actions/workflows/proved.yml)
 [![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
