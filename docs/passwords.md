@@ -58,7 +58,7 @@ UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 `hash` requests fresh random salt. Reusing salt with `hash_with_salt` can repeat a record. Add a revision counter if a row can return to an earlier value.
 If no row changes, leave it alone. The account may be gone or changed. Recheck it before starting a session.
 
-- **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and the right password can fail.
+- **The column** should hold 256 case-sensitive ASCII bytes. Accepted records use at most 198 bytes, `hash` uses 97. Check external formats and lengths before import. Never truncate. A cut record can still parse.
 - **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
 - **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so six logins with texts of `hash` charge 114 MiB before overhead. Let the others wait, and give `verify_within` the most that you can spare for one.
 - **A missing name** has no stored text. Returning immediately can reveal which accounts exist.
