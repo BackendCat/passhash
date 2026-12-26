@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "parts",
+    o3 = True,
+    deps = [
+        "//hashing/sha256",
+        "//hashing/kdf",
+        "//hashing/sha2_512",
+        "//sealing/chacha20",
+        "@rattle//library/std",
+    ],
+)

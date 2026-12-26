@@ -18,7 +18,8 @@ pub fn start(key: &[u8]) -> Parts
 
 /// The inner byte count includes the first 64 bytes for the key.
 pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
-    ensures {
+    ensures overflow { result ≡ None ↔ 2 ^ 64 ≤ parts.inner.count + length bytes.now }
+    ensures value {
         (key before : List ℕ) (p : _) → specs.hmac.Holds parts key before → result ≡ Some p
             → specs.hmac.Holds p key (before ++ bytes.now)
     }

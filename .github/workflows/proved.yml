@@ -36,7 +36,10 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
 
       - name: Proved build of the library, its packages and the example
-        run: bazel build --jobs=4 --local_resources=memory=12288 //:passhash //hashing/... //examples/...
+        run: bazel build --jobs=4 --local_resources=memory=12288 //:passhash //hashing/... //sealing/... //examples/... //tests/parts
+
+      - name: All split positions and block boundaries
+        run: bazel-bin/tests/parts/parts
 
       - name: Planted bugs are refused by the proved build
         env:

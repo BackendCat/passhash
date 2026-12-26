@@ -18,7 +18,8 @@ pub fn start() -> Parts
 
 /// `None` if the message gets too long for a `usize`.
 pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
-    ensures { (before : List ℕ) (p : _) → specs.Holds parts before → result ≡ Some p → specs.Holds p (before ++ bytes.now) }
+    ensures overflow { result ≡ None ↔ 2 ^ 64 ≤ parts.count + length bytes.now }
+    ensures value { (before : List ℕ) (p : _) → specs.Holds parts before → result ≡ Some p → specs.Holds p (before ++ bytes.now) }
 {
     let Parts { mut state, rest, count } = parts;
     let count = count.checked_add(bytes.len())?;

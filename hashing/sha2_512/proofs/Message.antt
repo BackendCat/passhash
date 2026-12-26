@@ -1,7 +1,7 @@
 -- The whole message: its blocks, and then what is left with the padding.
 from RattleGenerated.Prelude use ThisTarget, ℕ, length, inl, inr, ◌%◌, ◌+◌, ◌++◌, ◌-◌, ◌≡◌, ◌≤◌
 mod Message ⦃this_target : ThisTarget⦄ where
-from Rattle.sha2_512.crate.needs use 
+from Rattle.sha2_512.crate.needs use
     last_blocks-returns-clause-padded-goal, sha512-returns-goal
 from Rattle.sha2_512.specs use bytes_of_words, initial, padding, sha512
 from Rattle.sha2_512.specs.Lemmas.Steps use hash_whole-append
