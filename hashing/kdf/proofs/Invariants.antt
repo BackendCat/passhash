@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.kdf.crate.given use
-    hmac-xor_each-given, pbkdf2-block-given, pbkdf2-derived-given, pbkdf2-xor-given,
+    hmac-xor_each-given, mac-is_same-given, pbkdf2-block-given, pbkdf2-derived-given, pbkdf2-xor-given,
     salsa20-salsa20_8-given, scrypt-block_mix-given, scrypt-bytes_of-given, scrypt-ro_mix-given,
     scrypt-scrypt-given, scrypt-words_of-given, scrypt-xor-given
 from Rattle.kdf.specs.Hmac use whole_block, xor_each
@@ -14,11 +14,17 @@ from native.Bool use eqb
 from native.List use drop, length, take
 from std.Bool use cond
 from std.List use List, zip_with, ◌++◌
+from std.Logic use ◌↔◌
 from std.Path use ◌≡◌
 
 abbrev pub hmac-xor_each {𝓁} : hmac-xor_each-given {𝓁, _}
 hmac-xor_each = record {
   loop-i = λ now. take now.i now.mixed ≡ xor_each (take now.i now.block.now) now.pad;
+}
+
+abbrev pub mac-is_same {𝓁} : mac-is_same-given {𝓁, _}
+mac-is_same = record {
+  loop-i = λ now. (now.difference ≡ 0) ↔ (take now.i now.left.now ≡ take now.i now.right.now);
 }
 
 abbrev pub pbkdf2-xor {𝓁} : pbkdf2-xor-given {𝓁, _}

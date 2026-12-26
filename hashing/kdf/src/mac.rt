@@ -36,3 +36,27 @@ pub fn finish(parts: &Parts) -> [u8; 32]
 {
     sha256::sha256_after(&parts.outer, &sha256::finish(&parts.inner))
 }
+
+/// Whether `code` came with this message under this key. Its time does not tell how much of a wrong code was right.
+pub fn verify(parts: &Parts, code: &[u8; 32]) -> bool
+    ensures {
+        (key message : List ℕ) → specs.hmac.Holds parts.now key message
+            → (result ≡ true) ↔ (code.now ≡ specs.hmac.hmac key message)
+    }
+{
+    is_same(&finish(parts), code)
+}
+
+/// Looks at every byte, wherever the first difference is.
+///
+/// Not inlined, so that `tests/constant_time.py` finds its machine code.
+#[inline(never)]
+fn is_same(left: &[u8; 32], right: &[u8; 32]) -> bool
+    ensures { (result ≡ true) ↔ (left.now ≡ right.now) }
+{
+    let mut difference = 0;
+    for i in 0..32 {
+        difference |= left[i] ^ right[i];
+    }
+    difference == 0
+}

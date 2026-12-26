@@ -1,3 +1,4 @@
+pub mod Comparison
 pub mod Examples
 pub mod Parts
 pub mod Steps
