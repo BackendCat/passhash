@@ -86,7 +86,7 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 | `needs_rehash(stored)` | Whether to replace the text by a new one of `hash`. |
 | `Cost::argon2id(memory, passes, lanes)`, `Cost::scrypt(log_n, r, p)` | A cost of your own, with `memory` in KiB. `None` if a number is out of range or over a limit, but not if it is weak. |
 | `hash_with(password, cost)`, `needs_rehash_with(stored, cost)` | `hash` and `needs_rehash` at that cost. Use both together. |
-| `is_below(stored, cost)` | Whether the text misses that cost in any number, or can't be computed: for a policy, not for renewing. |
+| `is_below(stored, cost)` | Also true for another algorithm, salt under 16 bytes or hash under 32 bytes. Use for policy checks. |
 | `hash_with_salt(password, salt, cost)` | With your own salt: 16 new random bytes for each text. |
 
 **Renewal never lowers memory or work.** Both must stay at least equal and one must rise, or the salt or hash must grow. The default leaves 20 MiB at one pass unchanged because it would lower memory.
