@@ -18,6 +18,7 @@ mod passwords;
 use passhash::verify;
 use passwords::{LogIn, log_in, new_text, renew};
 use std::collections::HashMap;
+use std::hint::black_box;
 use std::io;
 
 /// The same for each reason, so that it says nothing about which names exist.
@@ -79,8 +80,11 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
                 }
             }
         }
-        // Without an account this is quicker, so a server that hides which names exist has to hash something here.
-        ("login", None) => String::from(REFUSED),
+        ("login", None) => {
+            // As long as a wrong password takes, or the time would say which names exist.
+            let _ = black_box(new_text(rest));
+            String::from(REFUSED)
+        }
         ("show", Some(stored)) => stored.clone(),
         _ => String::from("unknown command or name"),
     }

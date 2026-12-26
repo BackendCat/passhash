@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- **If your server took its login from `examples/accounts`, look at names that don't exist.** The example answered them at once, and a wrong password only
+  after the hash, so a visitor could find out which names exist. Now it hashes in both cases. The library itself has not changed there.
 - Writing and reading Base64 no longer looks symbols up in a table or branches on them. Texts and calls are the same.
 - New: `tests/secret_time.py` marks secrets in a finished program and names each jump, address and division that depends on one. Except in Argon2 and scrypt it finds
   none here but the answers. The other libraries use it too. `tests/timing.py` compares times.

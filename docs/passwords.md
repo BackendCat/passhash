@@ -60,6 +60,8 @@ Each text has a salt of its own, so no two are the same, and this needs no other
 - **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and then every password is wrong.
 - **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
 - **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so 128 MiB are enough for six logins with texts of `hash`. Let the others wait, and give `verify_within` the most that you can spare for one.
+- **A name that doesn't exist** has no text to check, and an answer at once tells a visitor so: 0.2 ms against 21 for a wrong password, on one laptop.
+  Hash the password all the same, as [the example](../examples/accounts/src/main.rt) does. Texts that cost more or less than `hash` still differ.
 - **`TooCostly` and `Malformed` are no wrong passwords.** Log them, and don't count them against the user.
 
 The compiler asks for a proof that a password is shorter than 4 GiB. The check against `LONGEST` gives it, with this `proofs/Lib.antt`:
