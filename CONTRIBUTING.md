@@ -32,7 +32,7 @@ python3 -m pip install --require-hashes -r tests/requirements.txt
 tests/run.sh
 ```
 
-`tests/run.sh SEED` repeats the random cases of a run. After it, this repeats the README's times, in 2 minutes:
+`tests/storing.py` plays what the README says about databases and texts of other programs. `tests/run.sh SEED` repeats the random cases of a run. After it, this repeats the README's times, in 2 minutes:
 
 ```sh
 taskset -c 3 python3 tests/speed.py .scratch/unproved/driver

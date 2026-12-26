@@ -29,8 +29,10 @@ session = [
     (f"import gil {dearer}", "imported"),
     ("login gil gopher", "welcome"),
     ("show gil", dearer),
-    ("import dan $argon2id$v=19$m=19456,t=2,p=1$cut", "imported"),
+    ("import dan $argon2id$v=19$m=19456,t=2,p=1$cut", "imported, but nobody can log in with it: Malformed"),
     ("login dan anything", WRONG),
+    ("import kim $argon2id$v=19$m=2097152,t=1,p=4$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs",
+     "imported, but nobody can log in with it: TooCostly"),
     ("register long " + "a" * 1025, "no hash was made"),
     ("login ann", "something is missing"),
 ]

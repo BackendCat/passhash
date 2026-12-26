@@ -9,4 +9,5 @@ tools/unproved.sh tests/driver
 tools/unproved.sh examples/accounts
 python3 tests/constant_time.py .scratch/unproved/{driver,accounts}
 python3 tests/accounts.py .scratch/unproved/accounts
+python3 tests/storing.py .scratch/unproved/driver
 python3 tests/compare.py .scratch/unproved/driver "$@"

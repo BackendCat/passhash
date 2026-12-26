@@ -6,8 +6,8 @@
 //!     login NAME PASSWORD
 //!     show NAME
 //!
-//! `import` takes a text that another program made. If it costs less than a new one, the next login that succeeds replaces
-//! it, which `show` shows.
+//! `import` takes a text that another program made, and says if nobody can log in with it. If it costs less than a new one, the
+//! next login that succeeds replaces it, which `show` shows.
 //! In a server, only its operator can `import` and `show`. The reason why a stored text gives no answer goes to standard
 //! error, and the user only learns that the login failed.
 
@@ -15,9 +15,13 @@
 
 mod passwords;
 
-use passwords::{log_in, new_text};
+use passhash::verify;
+use passwords::{LogIn, log_in, new_text, renew};
 use std::collections::HashMap;
 use std::io;
+
+/// The same for each reason, so that it says nothing about which names exist.
+const REFUSED: &str = "wrong name or password";
 
 #[unconfined]
 fn main() -> u8 {
@@ -49,13 +53,34 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
             None => String::from("no hash was made"),
         },
         ("import", None) => {
+            // Any password will do to see whether the text can be read and computed. Whether it is the right text only its user can show.
+            let said = match verify(b"", rest) {
+                Ok(_) => String::from("imported"),
+                Err(reason) => format!("imported, but nobody can log in with it: {reason:?}"),
+            };
             accounts.insert(String::from(name), String::from(rest));
-            String::from("imported")
+            said
         }
         ("register" | "import", Some(_)) => String::from("this name is taken"),
-        ("login", Some(stored)) if log_in(stored, rest) => String::from("welcome"),
+        ("login", Some(stored)) => {
+            // A server reads this from its database, and others can write there before the login is done.
+            let read = stored.clone();
+            match log_in(&read, rest) {
+                LogIn::Welcome { renewed } => {
+                    if let Some(renewed) = renewed {
+                        renew(stored, &read, renewed);
+                    }
+                    String::from("welcome")
+                }
+                LogIn::Wrong => String::from(REFUSED),
+                LogIn::Unusable(reason) => {
+                    eprintln!("a stored text gives no answer: {reason:?}");
+                    String::from(REFUSED)
+                }
+            }
+        }
         // Without an account this is quicker, so a server that hides which names exist has to hash something here.
-        ("login", _) => String::from("wrong name or password"),
+        ("login", None) => String::from(REFUSED),
         ("show", Some(stored)) => stored.clone(),
         _ => String::from("unknown command or name"),
     }

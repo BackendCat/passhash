@@ -14,9 +14,9 @@ Stores the passwords of a web app or server as [Argon2id](https://www.rfc-editor
 
 What a server does with a password, from [examples/accounts](examples/accounts/src/passwords.rt):
 
-<!-- example: examples/accounts/src/passwords.rt 3-37 -->
+<!-- example: examples/accounts/src/passwords.rt 3-39 -->
 ```rust
-use passhash::{hash, needs_rehash, verify};
+use passhash::{Unreadable, hash, needs_rehash, verify};
 
 /// The most bytes of a password. Without a limit, a visitor can send gigabytes to be hashed.
 const LONGEST: usize = 1024;
@@ -30,30 +30,47 @@ pub fn new_text(password: &str) -> Option<String> {
     hash(password.as_bytes()).ok()
 }
 
-/// Whether the password is right. If it is, a stored text that costs less than a new one is replaced.
+/// What a login gives.
+#[derive(Drop)]
+pub enum LogIn {
+    Wrong,
+    /// Nobody can log in with this stored text. That is for the operator to see, and no wrong try of the user.
+    Unusable(Unreadable),
+    /// `renewed` is a stronger text for the same password. It may only replace the text that was read, see `renew`.
+    Welcome { renewed: Option<String> },
+}
+
 #[unconfined]
-pub fn log_in(stored: &mut String, password: &str) -> bool {
+pub fn log_in(stored: &str, password: &str) -> LogIn {
     if password.len() > LONGEST {
-        return false;
+        return LogIn::Wrong;
     }
     match verify(password.as_bytes(), stored) {
         Ok(true) => {}
-        Ok(false) => return false,
-        Err(reason) => {
-            eprintln!("a stored text gives no answer: {reason:?}");
-            return false;
-        }
+        Ok(false) => return LogIn::Wrong,
+        Err(reason) => return LogIn::Unusable(reason),
     }
-
     // Only now is the password at hand to be hashed again. If that fails, the old text stays.
-    if needs_rehash(stored) && let Some(renewed) = new_text(password) {
-        *stored = renewed;
-    }
-    true
+    LogIn::Welcome { renewed: if needs_rehash(stored) { new_text(password) } else { None } }
 }
 ```
 
-A password is bytes, here the UTF-8 of a string. A login has to encode it as the registration did, and an accented letter has two encodings in Unicode. The text has 97 bytes of ASCII, or up to 101 from `hash_with`. If a database column cuts it, nobody can log in.
+A password is bytes, here the UTF-8 of a string. A login has to encode it as the registration did, and an accented letter has two encodings in Unicode.
+
+## Storing the texts
+
+**Replace a text only if the row still has the one that you read.** Between reading and writing, the user may have changed the password, and a renewal that comes late would bring the old one back:
+
+```sql
+UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
+```
+
+Each text has a salt of its own, so no two are the same, and this needs no other column. If no row changes, leave it: the text that is there is newer. If you end a user's sessions when the password changes, read the row and check the password again.
+
+- **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and then every password is wrong.
+- **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
+- **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so 128 MiB are enough for six logins with texts of `hash`. Let the others wait, and give `verify_within` the most that you can spare for one.
+- **`TooCostly` and `Malformed` are no wrong passwords.** Log them, and don't count them against the user.
 
 The compiler asks for a proof that a password is shorter than 4 GiB. The check against `LONGEST` gives it, with this `proofs/Lib.antt`:
 

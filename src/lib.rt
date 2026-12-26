@@ -118,7 +118,8 @@ pub fn verify_within(
     Ok(is_same(&key, &it.hash))
 }
 
-/// Whether to replace a stored text by a new one of `hash` at the next login.
+/// Whether to replace a stored text by a new one of `hash` at the next login. Replace it only if it is still the one that was read:
+/// `UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read`. The password may have changed since.
 ///
 /// The new one then takes at least as much memory and as much work, and more of one, or has a longer salt or hash. A text
 /// that takes more memory or more work than `hash` is left alone, and so is one that can't be read. So 20 MiB with one pass

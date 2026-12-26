@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+The code of the library is that of 0.2.0. What changes is what we say about your database, since a server that followed our example could undo a new password.
+
+- **Look at your `UPDATE`.** A renewal has to replace only the text that was read: `... WHERE name = :name AND stored = :read`. Without that, a login that is still
+  at work while the password changes brings the old password back. README says this now, and `examples/accounts` does it.
+- `examples/accounts` tells a text that nobody can log in with from a wrong password, and `import` says so at once.
+- README: what the column has to take, that a separate secret of another program looks like a wrong password, and how much memory logins need together.
+- [docs/guarantees.md](docs/guarantees.md) says for which versions two servers with different costs leave each other's texts alone: not for 0.1.0.
+- Tests with two connections to one database, with a cut text, and with a separate secret.
+
 ## 0.2.0 - 2026-12-25
 
 Renewing never lowers the memory or the work of a text, and `verify_within` lets in those whom a limit of `verify` locks out. [docs/guarantees.md](docs/guarantees.md) lists all promises now, and what holds each.
