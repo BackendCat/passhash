@@ -137,7 +137,7 @@ What they say of themselves, in December 2026:
 
 - **That each weaker text is renewed.** For a 20 MiB one-pass record with 16 salt bytes and a 32-byte hash,
   `needs_rehash_with` requests renewal at 20 MiB and two passes. Use the same cost for `hash_with`.
-- **That memory and work are all of a cost.** A byte of scrypt counts like one of Argon2id. It takes about as long or up to twice, and OWASP rates it lower.
+- **Uniform timing.** Time per charged byte varies by machine and parameters. The two largest work examples differed by about 2.7 times.
 - **Texts over the limits.** RFC 9106's first choice (`m=2097152,t=1,p=4`) and scrypt with ln=20, r=8 are `TooCostly` for `verify`. Use `verify_within(password,
   text, 1 << 31, 1 << 32)`. For other records, check both charges first.
 - **That a renewal comes in time.** Between reading a row and writing it, the password may have changed. The library never sees your database: write over the text
