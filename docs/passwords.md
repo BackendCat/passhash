@@ -59,7 +59,7 @@ UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 If no row changes, leave it alone. The account may be gone or changed. Recheck it before starting a session.
 
 - **The column** should hold 256 case-sensitive ASCII bytes. Accepted records use at most 198 bytes, `hash` uses 97. Check external formats and lengths before import. Never truncate. A cut record can still parse.
-- **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
+- **A separate secret** mixed in by another program is absent from the text. Keep that program available and test known accounts before migration.
 - **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so six logins with texts of `hash` charge 114 MiB before overhead. Let the others wait, and give `verify_within` the most that you can spare for one.
 - **A missing name** has no stored text. Returning immediately can reveal which accounts exist.
   Hash the password all the same, as [the example](../examples/accounts/src/main.rt) does. Texts that cost more or less than `hash` still differ.
@@ -152,8 +152,7 @@ What they say of themselves, in December 2026:
 - **One password for each scrypt text.** scrypt and PBKDF2 begin with HMAC, which takes "abc" and "abc" with a zero byte behind it for the same key, and a
   password over 64 bytes for its SHA-256. So does every other program. Texts of `hash` have none of this.
 - **Other formats.** Argon2i, Argon2d, version 16, Django's default PBKDF2 and bcrypt give `Malformed`.
-- **To notice a separate secret** ("pepper") or associated data. If the text names them, by `keyid` or `data`, it is `Malformed`. If it does not, nothing in it says so, and
-  the right password is `Ok(false)`, like a wrong one.
+- **Detecting a missing secret.** For a readable record within budget it can cause `Ok(false)`. Fields such as `keyid` and `data` give `Malformed`.
 - **To notice each cut text.** One that was cut at certain places is a whole text with a shorter hash, and the original password can give `Ok(false)`.
 - **That OpenSSL reads each scrypt text.** RFC 7914 and OpenSSL want ln below 16 r. We take ln=17 with r=1 too, and `Cost::scrypt` makes it.
 - **A wise cost.** `Cost::argon2id(8, 1, 1)` is taken. The three numbers are all `u32`, so mind their order: memory in KiB, passes, lanes.
