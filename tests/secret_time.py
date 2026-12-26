@@ -128,16 +128,18 @@ def run(program, spec, arguments, marks, folder, place):
 def places(program, log, moved):
     for block in re.split(r"\n==\d+== \n", log):
         kind = re.search(r"Conditional jump|Use of uninit", block)
-        # Without a secret in it, it is the runtime that reads its own fresh memory.
-        if not kind or "client request" not in block:
+        used, created, origin = block.partition("Uninitialised value was created")
+        # With another origin, it is the runtime that reads its own fresh memory. Memcheck forgets the origin of what went
+        # through vector registers, so what has none is taken for a secret.
+        if not kind or created and "client request" not in origin:
             continue
         offsets, origin = ([int(it, 16) - moved for it in re.findall(r"(?:at|by) 0x([0-9A-F]+):", part)]
-                           for part in block.split("Uninitialised value was created"))
+                           for part in (used, origin))
         chain = [program.function(offset).removesuffix(".thunk") for offset in offsets]
         place = chain[0]
         if place.startswith(LIBRARY):
             place += "<" + next((it for it in chain[1:] if not it.startswith(LIBRARY) and it != "?"), "?")
-        yield ("branch" if kind[0].startswith("C") else "address"), place, offsets[0], program.function(origin[0])
+        yield ("branch" if kind[0].startswith("C") else "address"), place, offsets[0], program.function(origin[0]) if origin else "?"
 
 
 def main(spec_path, program_path):
