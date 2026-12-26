@@ -158,3 +158,10 @@ limits would still meet it.
 
 [Operational limits](passwords.md#operational-limits) lists the exact exceptions, including OpenSSL, Django,
 older servers, backup restores, numeric bounds and mitigations.
+
+## Using another release
+
+The [caller](first-use.md) pins v0.3.0. Within 0.x, public types, error cases
+and proof imports may change between minor releases. Rebuild the caller
+and its proofs before upgrading. Check any file compatibility promises
+separately.
