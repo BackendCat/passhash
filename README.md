@@ -49,7 +49,7 @@ welcome
 
 ## Install
 
-You need Linux on x86-64 with AVX2, curl, GNU tar, zstd, GCC, Python 3 and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
+You need x86-64-v3 Linux, curl, GNU tar, zstd, GCC, Python 3 and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
 
 ```sh
 curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.0.tar.gz | tar -xz &&

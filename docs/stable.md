@@ -1,6 +1,6 @@
 # Password records in 1.x
 
-Use `@passhash//:passhash` on x86-64 Linux with AVX2. Keep the Rattle pin with the
+Use `@passhash//:passhash` on x86-64-v3 Linux. Keep the Rattle pin with the
 root build. The [password calls](passwords.md#calls) keep their signatures, error
 cases and preconditions, including
 `Cost::{recommended,argon2id,scrypt}`, `hash_with_salt`, `needs_rehash_with`

@@ -2,7 +2,7 @@
 
 This caller uses the public passhash tag `v1.0.0`. It counts only checked mismatches. A truncated record or missing extra secret can also cause a mismatch. Never grant access from the counter alone. Only `Ok(true)` means the password matched. Refuse access separately on a damaged row, an over-budget hash or an oversized request. The 512-byte input cap is local policy and meets the length precondition. The two u64 byte limits cover the memory and work of the chosen cost. Set that cost explicitly so a later change to the default cannot put new records over budget.
 
-Start in an empty directory on x86-64 Linux with AVX2. Use Bash, Git, GCC, Python 3, curl,
+Start in an empty directory on x86-64-v3 Linux. Use Bash, Git, GCC, Python 3, curl,
 GNU tar, zstd, sha256sum and Bazelisk installed as `bazel`. The compiler
 archive is the unofficial Rattle build used in CI. The root module supplies
 all overrides, including those needed by dependencies.
