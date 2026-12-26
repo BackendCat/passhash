@@ -1,0 +1,39 @@
+-- How many bytes must fit on disk before any cost policy is applied?
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌≤◌
+from Rattle.passhash.specs.Base64 use to_base64
+from Rattle.passhash.specs.Cost use is_valid
+from Rattle.passhash.specs.Lemmas.Base64 use to_base64-group, to_base64-nil, to_base64-one, to_base64-two
+from Rattle.passhash.specs.Lemmas.Lengths use number_length, places
+from Rattle.passhash.specs.Text use Reads, written_algorithm
+from Rattle.passhash.types.cost-Algorithm use Argon2id, Scrypt
+from Rattle.passhash.types use cost-Algorithm, stored-Stored
+from native.List use length, lengths
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ◌≡◌
+
+-- The last one or two bytes need two or three characters, without '='.
+pub field-size : (b : List ℕ) → length (to_base64 b) ≡ (4 * length b + 2) / 3
+field-size [] = rw to_base64-nil omega
+field-size (x ∷ []) = rw (to_base64-one x) omega
+field-size (x ∷ y ∷ []) = rw (to_base64-two x y) omega
+field-size (x ∷ y ∷ z ∷ xs) =
+    rw (to_base64-group x y z xs) (grind only (field-size xs, lengths))
+
+prefix : (a : cost-Algorithm) → is_valid a ≡ true → length (written_algorithm a) ≤ 46
+prefix (Argon2id m t p) valid =
+    grind only (number_length m (grind only valid), number_length t (grind only valid),
+      places p p 2 (grind only valid), lengths)
+prefix (Scrypt n r p) valid =
+    grind only (places n n 1 (grind only valid), number_length r (grind only valid),
+      number_length p (grind only valid), lengths)
+
+-- 46 bytes of parameters, two separators, 64 and 86 characters.
+pub stored-size : (text : List ℕ) (it : stored-Stored) → Reads text it →
+    (length text ≤ 198)
+    × (11 ≤ length (to_base64 it.salt)) × (length (to_base64 it.salt) ≤ 64)
+    × (16 ≤ length (to_base64 it.hash)) × (length (to_base64 it.hash) ≤ 86)
+stored-size text it reads =
+    let ok = reads.1 in
+    let numbers = prefix it.algorithm (grind only ok) in
+    grind only (ok, ap length reads.0, numbers, field-size it.salt, field-size it.hash, lengths)

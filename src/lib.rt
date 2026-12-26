@@ -82,6 +82,12 @@ pub fn verify(password: &[u8], stored: &str) -> Result<bool, Unreadable>
     ensures verdict {
         (it : types.stored-Stored) → specs.Reads stored.now it → result ≡ specs.verdict password.now it
     }
+    ensures checked {
+        (answer : Bool) → result ≡ Ok answer →
+        (it : types.stored-Stored) × specs.Reads stored.now it
+            × (specs.memory_of it.algorithm ≤ (2 ^ 30))
+            × (specs.work_of it.algorithm ≤ (2 ^ 32))
+    }
     ensures malformed {
         ((it : types.stored-Stored) → ¬ specs.Reads stored.now it) → result ≡ Err types.Malformed
     }
@@ -104,6 +110,12 @@ pub fn verify_within(
     ensures verdict {
         (it : types.stored-Stored) → specs.Reads stored.now it
             → result ≡ specs.verdict_within password.now it memory_limit work_limit
+    }
+    ensures checked {
+        (answer : Bool) → result ≡ Ok answer →
+        (it : types.stored-Stored) × specs.Reads stored.now it
+            × (specs.memory_of it.algorithm ≤ memory_limit)
+            × (specs.work_of it.algorithm ≤ work_limit)
     }
     ensures malformed {
         ((it : types.stored-Stored) → ¬ specs.Reads stored.now it) → result ≡ Err types.Malformed

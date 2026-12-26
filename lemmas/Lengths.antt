@@ -14,7 +14,7 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-places : (fuel n more : ℕ) → n < 10 ^ (more + 1) → length (digits_within fuel n) ≤ more + 1
+pub places : (fuel n more : ℕ) → n < 10 ^ (more + 1) → length (digits_within fuel n) ≤ more + 1
 places zero n more small = omega
 places (suc fuel) n zero small = grind
 places (suc fuel) n (suc more) small =
@@ -26,7 +26,7 @@ places (suc fuel) n (suc more) small =
           grind only (rest, lengths)
     ]
 
-number_length : (n : ℕ) → n < 2 ^ 32 → length (decimal n) ≤ 10
+pub number_length : (n : ℕ) → n < 2 ^ 32 → length (decimal n) ≤ 10
 number_length n small = places n n 9 omega
 
 base64_length : (bytes : List ℕ) → 3 * length (to_base64 bytes) ≤ 4 * length bytes + 2

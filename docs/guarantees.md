@@ -7,6 +7,16 @@ same code, built without proofs, with Python's hashlib and the reference Argon2.
 A contract for `verify` alone would be kept by a library that calls every text damaged. Here it says for which texts that is the answer, and that good
 texts of other programs are taken is tested.
 
+## From PHC text to a verdict
+
+| Step | Check |
+|---|---|
+| Text to fields | Proved in `stored::read`. Only the exact spelling of a well-formed record passes. The private decoder alone accepts other spellings. |
+| Fields to bytes and back | Proved for unpadded base64. For n bytes the field takes (4n + 2) divided by 3, rounded down. See `Envelope.field-size`. |
+| Sizes on disk | Proved by `Envelope.stored-size`. Salt takes 11 to 64 characters and hash 16 to 86. The entire record takes at most 198 bytes. The early input cutoff is 256. |
+| Record to answer | Proved by `checked` and `verdict`. Either Boolean answer needs one readable record within both limits. Limits count the specified memory and work. |
+| Use in a service | Interoperation is tested. Trust the caller to choose limits and budget overhead and simultaneous calls. |
+
 ## Promises
 
 **Store a password**
