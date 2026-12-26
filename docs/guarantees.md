@@ -50,7 +50,7 @@ limits would still meet it.
 | scrypt accepts `$scrypt$ln=..,r=..,p=..$` | OpenSSL gets parsed parameters. The passlib form was compared by hand | `verify_cases` |
 | `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. The implementation checks the cost before running the password hash | proof of the formulas, refusal and that the call to `computed` in `verify_within` requires both limits to hold. A test looks at the memory of a refusal. That nothing else computes a hash is read in the code | `is_within`, `verdict_within`, `computed` (within), `proofs/Invariants.antt`; `refusal_memory`, `limit_cases`, `verify_within_cases`, `memory` |
 | `verify_within` takes any limits, none of its numbers overflows, and a text within them is computed, also RFC 9106's first choice and scrypt with ln=20 | proof, tests | `Algorithm::memory`, `Algorithm::work`, `kdf::scrypt`; `verify_within_cases` |
-| At the limits of `verify` that takes some seconds: 2.3 for Argon2id, and up to 5.8 for scrypt with small blocks | nothing, measured on one laptop | `tests/speed.py` |
+| The slowest measured hash within default limits took 5.8 seconds | driver timing on one laptop | `tests/speed.py` |
 | The tested hash comparison showed no branch or address chosen by the compared bytes | machine code tests on the listed builds | `tests/constant_time.py` |
 | The listed runs found no unlisted dependence on marked data. Exceptions include results and memory access in Argon2 and scrypt | tests on x86-64 with AVX2 and Rattle 3237c14. These runs say nothing about other inputs or processors and do not prove constant time | `tests/secret_time.py`, `tests/secret_time.txt` |
 

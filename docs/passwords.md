@@ -109,11 +109,11 @@ Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. Th
 Before you move a database, try your texts with `verify`. RFC 9106's first choice (2 GiB) and scrypt with ln=20, r=8, p=1 are above its limits: they need `verify_within`.
 
 - **Memory** charges `m` KiB for Argon2id. For `p` lanes the block array rounds down to a multiple of `4p` KiB. Allow extra memory for the process and limit concurrent logins.
-- **Work** counts mixing. The slowest measured `verify` took [about 6 seconds](#speed) on one machine. What scrypt hashes with SHA-256 is in it.
+- **Work** counts mixing. The slowest measured hash within default limits took [about 5.8 seconds](#speed).
 
 ## Speed
 
-Rough milliseconds for one hash on a core of an Intel Core Ultra 9 285H.
+Milliseconds per hash on a Core Ultra 9 285H. The driver includes startup and I/O. Python runs in process. `verify` was not timed.
 
 | | passhash | Other |
 |---|---|---|
