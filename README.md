@@ -95,7 +95,7 @@ UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 ```
 
 Only `Ok(false)` is a checked mismatch. A damaged record can also give this result. Refuse access on `Malformed` and `TooCostly` too, but log the error instead of counting a wrong password.
-Before importing records, check that the original password encoding and any extra secret are available. A cut record can still look complete. [Passwords in a server](docs/passwords.md) has every call, other costs, and texts of other programs.
+Before importing records, check that the original password encoding and any extra secret are available. A cut record can still look complete. [Passwords in a server](docs/passwords.md) covers costs and imports.
 
 ## Hashes and a cipher alone
 
@@ -142,7 +142,7 @@ The proved build checks them with published examples, and the tests with other p
 
 ## Documentation
 
-- [Passwords in a server](docs/passwords.md): every password call, costs, speed, and what to know before moving a database.
+- [Passwords in a server](docs/passwords.md): password calls, costs, speed and migration.
 - [What passhash promises](docs/guarantees.md): each promise, what holds it, and what is not promised.
 - [Contributing](CONTRIBUTING.md): how to repeat the checks.
 

@@ -80,6 +80,7 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 | Call | |
 |---|---|
+| `Cost::recommended()` | The cost of `hash` and `needs_rehash`. In 1.0.0 it is Argon2id with 19,456 KiB, two passes and one lane. |
 | `hash(password)` | The text to store, with 16 new random bytes of salt and the recommended cost. `Err(NoRandomness)` if the system gives none. |
 | `verify(password, stored)` | `Ok(true)` or `Ok(false)`. `Err(Malformed)` if the syntax or parameters are invalid or unsupported, `Err(TooCostly)` if it is over a limit. |
 | `verify_within(password, stored, memory_limit, work_limit)` | `verify` with your own limits, in bytes: lower for a small server, or higher. Below 19,922,944 of memory or 39,845,888 of work, it refuses every text of `hash`. |
