@@ -92,7 +92,7 @@ bazel_dep(name = "passhash")
 git_override(
     module_name = "passhash",
     remote = "https://github.com/BackendCat/passhash.git",
-    tag = "v0.2.0",
+    tag = "v0.2.1",
 )
 
 bazel_dep(name = "rattle")

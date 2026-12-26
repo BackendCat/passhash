@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 - 2026-12-26
 
 The code of the library is that of 0.2.0. What changes is what we say about your database, since a server that followed our example could undo a new password.
 

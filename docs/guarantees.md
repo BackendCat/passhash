@@ -1,6 +1,6 @@
 # What passhash promises
 
-The rows are about version 0.2.1, which is not released yet. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
+The rows are about version 0.2.1. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
 same code, built without proofs, with Python's hashlib and the reference Argon2. They are functions of `tests/compare.py`, if no other file is named.
 *Nothing*: we mean it, and no check of ours holds it.
 
