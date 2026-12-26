@@ -146,8 +146,7 @@ What they say of themselves, in December 2026:
   let everybody whose password changed since then choose a new one.
 - **Peace with servers of 0.1.0.** Their `needs_rehash` was true for each text below any number of their cost. If you hash with a cost of your own, such as 40 MiB
   with one pass, one of them replaces that text at each login, and yours replaces it again. Bring all servers to 0.2 before you change the cost.
-- **That a renewal keeps the length of a hash.** Texts of `hash` have 16 bytes of salt and 32 of hash. A text of another program with more of them and with less
-  memory or work is replaced by such a one.
+- **That lengths stay the same.** Renewal can shorten the salt or hash. Neither memory nor work may fall.
 - **Login costs.** A database writer can force a login to reach your limits. Below 19,922,944 bytes of memory or 39,845,888 of work,
   `verify_within` rejects every current `hash` record. Cheaper records may still work.
 - **One password for each scrypt text.** scrypt and PBKDF2 begin with HMAC, which takes "abc" and "abc" with a zero byte behind it for the same key, and a
