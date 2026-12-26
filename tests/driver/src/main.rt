@@ -45,7 +45,9 @@ fn answer(words: &[&str]) -> String {
         }
         ("hmac_in_parts", [key, parts @ ..]) => mac::finish(&coded(key, parts)).to_vec(),
         ("hmac_verify", [code, key, parts @ ..]) => {
-            return format!("{}", mac::verify(&coded(key, parts), bytes(code).first_chunk::<32>().unwrap()));
+            let is_right = mac::verify(&coded(key, parts), bytes(code).first_chunk::<32>().unwrap());
+            // Printed in two places, so that not even the answer's length comes from a comparison of secrets.
+            return if is_right { String::from("true") } else { String::from("false") };
         }
         ("chacha20", [key, first, nonce, text]) => {
             chacha20(bytes(key).first_chunk::<32>().unwrap(), number(first), bytes(nonce).first_chunk::<12>().unwrap(), &bytes(text))
