@@ -1,14 +1,20 @@
 # Changelog
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-26
 
-- The password calls and text formats of 0.2.1 stay. The longer storage guide is in [Passwords](docs/passwords.md).
-- SHA-256, SHA-512 and HMAC-SHA-256 accept input in parts. A failed addition means the byte count would overflow.
-  The SHA-256 bit length has a smaller standard limit. See [Guarantees](docs/guarantees.md).
-- SHA-384 shares the SHA-512 block code. The ChaCha20 target includes the initial block number and a block mask.
-  This is a raw cipher without authentication.
-- The unverified rows still concern recommended costs, timing on other machines, some third-party formats and
-  concurrent callers. They depend on external advice, implementations or scheduling. No earlier promise was removed.
+**If you store passwords, nothing changes.** Calls, texts and speed are those of 0.2.1, and there is nothing to do. The long part of the README is now in
+[Passwords in a server](docs/passwords.md).
+
+New are parts that other libraries here had in copies of their own. None of them is for storing a password.
+
+- `hashing/sha2_512`: SHA-512 and SHA-384.
+- SHA-256, SHA-512 and HMAC-SHA-256 take a message in parts: `start`, `add`, `finish`. `add` gives `None` only if the count of bytes passes 64 bits.
+- `kdf::mac::verify` compares a message code that somebody sent. Use it and not `==`, whose time can tell how much of a forged code is right.
+- `sealing/chacha20`: the cipher alone, without authentication. It does not notice a block number that is used twice, or that the numbers start over.
+- The proved build checks the definitions of SHA-384, HMAC, PBKDF2, scrypt and ChaCha20 with published examples too.
+- **One program can't link two copies.** ratchet up to 0.4.0 has a `sha2_512` of its own, and vintage up to 0.3.0 and kdbx up to 0.4.0 have a `chacha20`. Beside them, leave
+  the new target of that name out, or take their next version.
+- [What passhash promises](docs/guarantees.md) says that the refusal of a costly text is proved, and that it comes before any computing is read in the code.
 
 ## 0.2.1 - 2026-12-26
 
