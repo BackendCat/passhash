@@ -40,7 +40,7 @@ from Rattle.passhash.specs.Lemmas.Bytes use all_compared, one_more, other_length
 from Rattle.passhash.specs.Lemmas.Costs use memory_fits, scrypt_numbers, table_fits, work_fits
 from Rattle.passhash.specs.Lemmas.Fields use
     argon2id_name, fields_of, from_first, from_salt, from_second, from_third, scrypt_name, version
-from Rattle.passhash.specs.Lemmas.Lengths use text_length
+from Rattle.passhash.specs.Lemmas.Envelope use stored-size
 from Rattle.passhash.specs.Lemmas.Marks use cut_here, lacks_it, mark_is_there, number_lacks, one_digit
 from Rattle.passhash.specs.Text use Lacks, decimal, is_well_formed
 from Rattle.passhash.types use stored-Stored
@@ -366,7 +366,7 @@ computed-scrypt-requires-clause-memory _ known =
 pub stored-read-returns-then-len-gt256-clause-complete {𝓁} :
     stored-read-returns-then-len-gt256-clause-complete-goal {𝓁}
 stored-read-returns-then-len-gt256-clause-complete known it reads =
-    absurd (omega only (text_length known.args.text.now it reads, known.if-len-gt256.is, known.len.ensures.value))
+    absurd (omega only ((stored-size known.args.text.now it reads).0, known.if-len-gt256.is, known.len.ensures.value))
 
 pub stored-parse-returns {𝓁} : stored-parse-returns-goal {𝓁}
 stored-parse-returns known it reads =
