@@ -124,8 +124,8 @@ limits would still meet it.
 
 ## What we rely on
 
-- **AnTT and Rattle's compiler.** If wrong, the proofs may be, or the program is another one. In a build without proofs, nobody checks that a password is below
-  4 GiB, and a longer one gets a wrong hash.
+- **AnTT and Rattle's compiler.** A fault could invalidate proofs or change the program. In an unproved build,
+  the caller must still enforce the password limit of fewer than 4 GiB bytes.
 - **The definitions in `specs`** are those of the standards. If not, other programs refuse our texts. The tests look for that.
 - **Argon2 and scrypt.** If somebody finds a shortcut, stored hashes are guessed faster.
 - **The system's random bytes.** If they repeat, equal passwords can be seen.
