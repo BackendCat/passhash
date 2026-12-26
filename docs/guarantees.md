@@ -1,6 +1,6 @@
 # What passhash promises
 
-The rows are about the 0.3.0 checkout. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
+The rows are about the 0.3.1 checkout. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
 same code, built without proofs, with Python's hashlib and the reference Argon2. `tests/parts` is a proved program. Other tests are functions of `tests/compare.py`, if no other file is named.
 *Nothing*: we mean it, and no check of ours holds it.
 
@@ -51,8 +51,8 @@ limits would still meet it.
 | `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. The implementation checks the cost before running the password hash | proof of the formulas, refusal and that the call to `computed` in `verify_within` requires both limits to hold. A test looks at the memory of a refusal. That nothing else computes a hash is read in the code | `is_within`, `verdict_within`, `computed` (within), `proofs/Invariants.antt`; `refusal_memory`, `limit_cases`, `verify_within_cases`, `memory` |
 | `verify_within` takes any limits, none of its numbers overflows, and a text within them is computed, also RFC 9106's first choice and scrypt with ln=20 | proof, tests | `Algorithm::memory`, `Algorithm::work`, `kdf::scrypt`; `verify_within_cases` |
 | At the limits of `verify` that takes some seconds: 2.3 for Argon2id, and up to 5.8 for scrypt with small blocks | nothing, measured on one laptop | `tests/speed.py` |
-| Neither a jump nor an address in the comparison of two hashes depends on their bytes, so its time does not tell where they differ | tests: a script follows the bytes through the machine code, of the proved program too | `tests/constant_time.py` |
-| Except in Argon2 and scrypt, no jump, no address and no division depends on the password, the salt, the hash or a key, also not where Base64 is written or read. That holds for the calls listed there, built by Rattle at 3237c14 for x86-64 with AVX2 | tests: the program runs under Valgrind with the secrets marked. Seventeen planted leaks are all found | `tests/secret_time.py`, `tests/secret_time.txt`; `tests/leaks.py` |
+| The tested hash comparison showed no branch or address chosen by the compared bytes | machine code tests on the listed builds | `tests/constant_time.py` |
+| The listed runs found no unlisted dependence on marked data. Exceptions include results and memory access in Argon2 and scrypt | tests on x86-64 with AVX2 and Rattle 3237c14. These runs say nothing about other inputs or processors and do not prove constant time | `tests/secret_time.py`, `tests/secret_time.txt` |
 
 **Renew old texts**
 
@@ -88,7 +88,7 @@ limits would still meet it.
 | SHA-256, SHA-512 and HMAC-SHA-256 accept the next slice exactly when the total byte count fits in 64 bits, including the 64-byte HMAC prefix | proof | `add` (`overflow`) in both `stream.rt` files and `mac.rt`, `mac-start-returns` |
 | Finishing after successful additions gives the one-shot answer on their concatenation with the original key for HMAC | proof | `Holds`, `stream-add-returns`, `stream-finish-returns`, `mac-add-returns`, `mac-finish-returns` |
 | `kdf::mac::verify` says yes exactly to the code of the message under the key, all 32 bytes of it | proof, tests | `mac-verify-returns`; `cases_in_parts` |
-| Neither a jump nor an address in that comparison depends on the bytes of a code | tests: the script of `verify` | `tests/constant_time.py` |
+| The tested message code comparison showed no branch or address chosen by the compared bytes | machine code tests | `tests/constant_time.py` |
 | Empty input, empty parts, split padding blocks and a long HMAC key work | tests | `tests/parts/src/main.rt` (`main` and `in_parts`); `cases_in_parts` |
 
 **Combine text with a ChaCha20 stream**
@@ -148,11 +148,12 @@ limits would still meet it.
   Use Argon2id for new accounts.
 - **Unlimited login resources.** Memory exhaustion aborts the program. Bound concurrency. Costs above the defaults
   need `verify_within`. Validate costs before storing a new text.
+- **Equal login times.** The account example makes a hash for an unknown name within the length limit if randomness is available. Stored costs can differ. The proofs cover values, not the time or number of calls made by an application.
 - **Database consistency.** Update only the row you read. A restore can bring old passwords back.
 - **Universal interoperability or constant time.** Check imports before migration and use the same password encoding.
   Neither a pepper nor a truncated hash is always detectable. Argon2d reads memory at places that depend on the password in all passes, Argon2id
   from the middle of the first pass on, and scrypt in its second half. RFC 9106 and RFC 7914 prescribe that. Whoever runs a program on the same
-  processor and watches that can try guesses of the password at less than the full cost. Everything else is [only tested](#check-and-store-passwords), on the machine code of one
+  processor and watches that can try guesses of the password at less than the full cost. Everything else is [only tested](#promises), on the machine code of one
   compiler, and says nothing about a processor that multiplies some numbers faster.
 
 [Operational limits](passwords.md#operational-limits) lists the exact exceptions, including OpenSSL, Django,

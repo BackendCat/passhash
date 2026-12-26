@@ -49,14 +49,19 @@ jobs:
       - name: Python packages for the tests
         run: python -m pip install --require-hashes -r tests/requirements.txt
 
-      - name: The proved example answers as it should, and its comparison of hashes leaks nothing
+      - name: Check the account example and inspect the compiled comparisons
         run: |
           python tests/accounts.py bazel-bin/examples/accounts/accounts
           python tests/constant_time.py bazel-bin/examples/accounts/accounts bazel-bin/tests/parts/parts:kdf::mac::is_same
 
-      - name: No time and no address depends on a secret where the list doesn't say so
+      - name: Check the listed runs under Valgrind on x86-64 with AVX2
         run: |
-          sudo apt-get update && sudo apt-get install --yes --no-install-recommends valgrind gdb
+          test "$(uname -m)" = x86_64 && grep -qw avx2 /proc/cpuinfo || { echo "Requires x86-64 with AVX2" >&2; exit 1; }
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends valgrind gdb binutils
+          for tool in valgrind gdb nm objdump; do
+            command -v "$tool" || { echo "Missing $tool" >&2; exit 1; }
+          done
           bazel build --jobs=4 --local_resources=memory=12288 //tests/driver
           python tests/secret_time.py tests/secret_time.txt bazel-bin/tests/driver/driver
 

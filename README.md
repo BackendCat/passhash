@@ -48,12 +48,16 @@ welcome
 You need Linux on x86-64 with AVX2, and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
 
 ```sh
-curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v0.3.0.tar.gz | tar -xz &&
-  cd passhash-0.3.0 && mkdir -p .cache/upstream &&
+curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v0.3.1.tar.gz | tar -xz &&
+  cd passhash-0.3.1 && mkdir -p .cache/upstream &&
   curl -fL https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst |
   tar --zstd -xC .cache/upstream &&
   printf 'register ann rosebud\nlogin ann wrong\nlogin ann rosebud\n' | bazel run //examples/accounts
 ```
+
+**Already copied the example?** Update [the missing name case](examples/accounts/src/main.rt) in your copy.
+Hash the submitted password at the usual cost, discard the result and return the same refusal as for a wrong password.
+Updating the library alone leaves that code unchanged.
 
 For a program of your own, copy `.bazelversion`, `.bazelrc` and the files of [examples/accounts](examples/accounts), write `@passhash//:passhash` for `//:passhash` in its `BUILD.bazel`, and add this `MODULE.bazel`:
 
@@ -64,13 +68,13 @@ bazel_dep(name = "passhash")
 git_override(
     module_name = "passhash",
     remote = "https://github.com/BackendCat/passhash.git",
-    tag = "v0.3.0",
+    tag = "v0.3.1",
 )
 
 bazel_dep(name = "rattle")
 local_path_override(
     module_name = "rattle",
-    path = "/path/to/passhash-0.3.0/.cache/upstream/rattle",
+    path = "/path/to/passhash-0.3.1/.cache/upstream/rattle",
 )
 ```
 
@@ -123,8 +127,8 @@ The proved build checks them with published examples, and the tests with other p
 
 - A login takes **19 MiB**, and 14 ms on a laptop of 2025, a text of another program up to 1 GiB. Without memory the program aborts: bound the logins at once, or use `verify_within`.
 - Passwords have to be shorter than 4 GiB. The compiler asks for a proof, which a length check like the example's gives. A build without proofs doesn't ask.
-- Nothing wipes secrets from memory. Which memory Argon2id and scrypt read depends on the password. For the rest, [a test](docs/guarantees.md#what-we-do-not-promise) finds no such dependence.
-- A name without an account is answered faster than a wrong password. Hash something there too if names are secret.
+- Nothing wipes secrets from memory. Which memory Argon2id and scrypt read depends on the password. [Machine code tests](docs/guarantees.md#what-we-do-not-promise) cover specific runs only.
+- Budget for missing names too. Imported records with different costs can still take different times. Registration reports a taken name.
 - bcrypt, PBKDF2 texts and Argon2i are not read. For Python take [argon2-cffi](https://argon2-cffi.readthedocs.io/). [Other Rattle libraries](docs/passwords.md#others) have bcrypt and more.
 
 ## Documentation

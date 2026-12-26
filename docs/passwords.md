@@ -60,7 +60,7 @@ Each text has a salt of its own, so no two are the same, and this needs no other
 - **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and then every password is wrong.
 - **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
 - **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so 128 MiB are enough for six logins with texts of `hash`. Let the others wait, and give `verify_within` the most that you can spare for one.
-- **A name that doesn't exist** has no text to check, and an answer at once tells a visitor so: 0.2 ms against 21 for a wrong password, on one laptop.
+- **A missing name** has no stored text. Returning immediately can reveal which accounts exist.
   Hash the password all the same, as [the example](../examples/accounts/src/main.rt) does. Texts that cost more or less than `hash` still differ.
 - **`TooCostly` and `Malformed` are no wrong passwords.** Log them, and don't count them against the user.
 
@@ -162,7 +162,7 @@ What they say of themselves, in December 2026:
 - **Enough memory.** Each login takes 19 MiB for its time, or as much as its text asks for, and a program without memory aborts, with all its logins. Limit how many run at once:
   the memory that you have for them, divided by the limit that you give `verify_within`.
 - **A short answer to a long password.** Set a limit, as the example does.
-- **The same time for a name without an account.** Hash something there too.
+- **Equal login times.** Include missing names in rate and concurrency limits. Registration still reports a taken name.
 - **That equal letters are equal bytes.** Two systems may send an accented letter in two ways. Normalise before `hash`, and always in the same way.
 - **That a text belongs to its user.** Who copies the text of one user to another has given them the password too.
 - **That nothing stays in memory.** Nothing is wiped, and it can get into the swap or a core file. A server can switch core files off with

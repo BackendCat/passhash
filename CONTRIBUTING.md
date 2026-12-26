@@ -24,7 +24,7 @@ bazel build //tests/driver && python3 tests/secret_time.py tests/secret_time.txt
 python3 tests/leaks.py                                  # plants 17 leaks, which the line above has to find
 ```
 
-The last two need `valgrind`, `gdb` and `objdump`. They look for times and addresses that depend on a secret, and `tests/secret_time.txt` lists where that is allowed and why.
+The last two need `valgrind`, `gdb`, `nm` and `objdump`. They look for branches and addresses that depend on a secret, and `tests/secret_time.txt` lists where that is allowed and why.
 
 The tests compare a build without proofs with Python's hashlib and the reference Argon2, run the example, and read the machine code of the comparison
 with `objdump`. They take half a minute and up to 2 GiB of memory, and need Rattle's library, compiled once:

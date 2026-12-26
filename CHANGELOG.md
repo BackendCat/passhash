@@ -1,12 +1,11 @@
 # Changelog
 
-## Not released yet
+## 0.3.1 - 2026-12-26
 
-- **If your server took its login from `examples/accounts`, look at names that don't exist.** The example answered them at once, and a wrong password only
-  after the hash, so a visitor could find out which names exist. Now it hashes in both cases. The library itself has not changed there.
-- Writing and reading Base64 no longer looks symbols up in a table or branches on them. Texts and calls are the same.
-- New: `tests/secret_time.py` marks secrets in a finished program and names each jump, address and division that depends on one. Except in Argon2 and scrypt it finds
-  none here but the answers. The other libraries use it too. `tests/timing.py` compares times.
+If you copied `examples/accounts`, hash the submitted password even when the name is missing, discard the result and return the usual refusal. Updating passhash alone leaves your copy unchanged. The old example answered missing names immediately. Use the same cost as for new accounts and count these attempts toward your login limits. Imported hashes with different costs can still take different times. Existing password records need no conversion.
+
+Base64 conversion of the stored salt and hash now uses arithmetic in place of table lookups.
+The public calls and text format are unchanged.
 
 ## 0.3.0 - 2026-12-26
 

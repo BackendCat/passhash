@@ -81,7 +81,7 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
             }
         }
         ("login", None) => {
-            // As long as a wrong password takes, or the time would say which names exist.
+            // Use the cost of a new account here too. Imported records may cost more or less.
             let _ = black_box(new_text(rest));
             String::from(REFUSED)
         }
