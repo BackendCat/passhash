@@ -1,7 +1,7 @@
 # passhash
 
-Stores the passwords of a server as [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) hashes, checks them at login, and says when a stored one should be renewed. For [Rattle](https://github.com/anthropics/rattle) programs.<br>
-Proved: `verify` says yes only to a password with the stored hash, and always to the one that `hash` made the text for.
+Stores server passwords as [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) hashes, checks them at login, and says when to replace a stored password hash. For [Rattle](https://github.com/anthropics/rattle) programs.<br>
+Proved: `verify` requires a matching hash. It accepts the original password with the record that `hash` made for it.
 
 To use it in your own Rattle project, copy the [complete example](docs/first-use.md) and build it. Before you move to a newer version, read [what can change](docs/guarantees.md#using-another-release).
 
@@ -14,6 +14,8 @@ Rattle checks proofs about a program when it builds it. The first build takes ab
 
 > [!WARNING]
 > Nobody has audited this library, and Rattle is a research preview. Read the [limits](#limits) before you store real passwords.
+> A database restore can bring back old passwords. Reset the passwords changed since the backup.
+> Different passwords can match the same imported scrypt record. Use Argon2id for new accounts.
 
 ## Example
 
@@ -36,7 +38,7 @@ pub fn log_in(stored: &str, password: &str) -> LogIn {
 }
 ```
 
-The program around it, after [Install](#install):
+The example keeps accounts only in memory. After [Install](#install), try a wrong password and then the right one.
 
 ```text
 $ printf 'register ann rosebud\nlogin ann wrong\nlogin ann rosebud\n' | bazel run //examples/accounts
@@ -47,7 +49,7 @@ welcome
 
 ## Install
 
-You need Linux on x86-64 with AVX2, and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
+You need Linux on x86-64 with AVX2, curl, GNU tar, zstd, GCC, Python 3 and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
 
 ```sh
 curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v0.3.1.tar.gz | tar -xz &&
@@ -61,7 +63,8 @@ curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v0.3.1.tar.gz 
 Hash the submitted password at the usual cost, discard the result and return the same refusal as for a wrong password.
 Updating the library alone leaves that code unchanged.
 
-For a program of your own, copy `.bazelversion`, `.bazelrc` and the files of [examples/accounts](examples/accounts), write `@passhash//:passhash` for `//:passhash` in its `BUILD.bazel`, and add this `MODULE.bazel`:
+For a program of your own, start in an empty directory with Git installed. Copy `.bazelversion`, `.bazelrc`, `.bazelignore` and the contents of [examples/accounts](examples/accounts) into it.
+Replace `//:passhash` by `@passhash//:passhash` in `BUILD.bazel`. Use the absolute path to the Rattle directory from Install in `MODULE.bazel` below. Give the same path to `try-import` in `.bazelrc`, keeping `/user.bazelrc` at the end. Run `bazel run //:accounts`.
 
 ```starlark
 module(name = "login")
@@ -80,6 +83,8 @@ local_path_override(
 )
 ```
 
+If Bazel reports a missing `sha2_512` package or two crates with that name, check the versions in your root module. With ratchet 0.4.1 use passhash 0.3.1.
+
 ## Storing the texts
 
 `hash` makes the text to store. Its column takes 256 bytes of ASCII, keeps upper and lower case apart, and refuses a longer text instead of cutting it.
@@ -89,11 +94,12 @@ If `needs_rehash` asks for a new text after a login, **replace only the text tha
 UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 ```
 
-`Malformed` and `TooCostly` are no wrong passwords. Log them. [Passwords in a server](docs/passwords.md) has every call, other costs, and texts of other programs.
+Only `Ok(false)` means the password failed the check. Refuse access on `Malformed` and `TooCostly` too, but log the error instead of counting a wrong password.
+Before importing records, check that the original password encoding and any extra secret are available. A cut record can still look complete. [Passwords in a server](docs/passwords.md) has every call, other costs, and texts of other programs.
 
 ## Hashes and a cipher alone
 
-Other libraries here share these parts, each a target of its own. **None of them is for storing a password**: they are too fast, or leave salt and cost to you.
+Other Rattle libraries use these functions directly. Each row lists the Bazel targets to add to your dependencies. **None of them is for storing a password**: they are too fast, or leave salt and cost to you.
 
 | Target | Calls |
 |---|---|
@@ -122,12 +128,13 @@ In a build with proofs, no call that meets its contract panics, and nothing is p
 `verify` accepts a new text for its password, and renewing lowers neither memory nor work.
 A hash or code in parts is that of the whole message.
 
-You have to agree with the definitions: `specs/` here and beside each part. A wrong padding rule there would pass every proof, and other programs would disagree.
+The proofs use the definitions in `specs/` at the root and beside each part. A wrong padding rule there would pass every proof, and other programs would disagree.
 The proved build checks them with published examples, and the tests with other programs.
 
 ## Limits
 
-- A login takes **19 MiB**, and 14 ms on a laptop of 2025, a text of another program up to 1 GiB. Without memory the program aborts: bound the logins at once, or use `verify_within`.
+- A default login takes **19 MiB** and took 14 ms on a 2025 laptop. An imported record can take up to 1 GiB with `verify`. Limit simultaneous logins. Running out of memory aborts the program.
+- For records from `hash`, give `verify_within` at least 19,922,944 bytes of memory and 39,845,888 bytes of work, in that order. Lower either limit and even the right password gets `TooCostly`. Check both limits before raising the cost.
 - Passwords have to be shorter than 4 GiB. The compiler asks for a proof, which a length check like the example's gives. A build without proofs doesn't ask.
 - Nothing wipes secrets from memory. Which memory Argon2id and scrypt read depends on the password. [Machine code tests](docs/guarantees.md#what-we-do-not-promise) cover specific runs only.
 - Budget for missing names too. Imported records with different costs can still take different times. Registration reports a taken name.

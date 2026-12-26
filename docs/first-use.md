@@ -1,6 +1,6 @@
 # Count failed logins
 
-This caller uses the public passhash tag `v0.3.1`. Only a wrong password increments this counter. Refuse access separately on a damaged row, an over-budget hash or an oversized request. The 512-byte input cap is local policy and meets the length precondition. The two u64 byte limits cover the memory and work of the default hash.
+This caller uses the public passhash tag `v0.3.1`. Only a wrong password increments this counter. Never grant access from the counter alone. Only `Ok(true)` means the password matched. Refuse access separately on a damaged row, an over-budget hash or an oversized request. The 512-byte input cap is local policy and meets the length precondition. The two u64 byte limits cover the memory and work of the default hash.
 
 Start in an empty directory on x86-64 Linux with AVX2. Use Bash, Git, GCC, Python 3, curl,
 GNU tar, zstd, sha256sum and Bazelisk installed as `bazel`. The compiler
@@ -80,5 +80,5 @@ bazel build //:check
 "$PWD/bazel-bin/check"
 ```
 
-Expect `one failed login` and exit status 0. A nonzero exit means a check or
+The damaged row and the correct password leave the count unchanged. Only the wrong password counts. Expect `one failed login` and exit status 0. A nonzero exit means a check or
 setup step failed.
