@@ -9,6 +9,9 @@ fn in_parts(first: &[u8], last: &[u8]) -> Option<[u8; 32]> {
 
 #[unconfined]
 fn main() {
+    assert_eq!(passhash::MEMORY_LIMIT, 1073741824_u64);
+    assert_eq!(passhash::WORK_LIMIT, 4294967296_u64);
+    let _ = passhash::Cost::recommended();
     let input: Vec<u8> = (0..1025_usize).map(|i| (i % 256) as u8).collect();
     for n in [0_usize, 1, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129, 255, 512, 1025] {
         let bytes = input.get(..n).unwrap();

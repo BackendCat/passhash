@@ -1,1 +1,25 @@
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.passhash.specs.Lemmas.Agreement use own_password_within, accepted_password_within
+from Prim.Native.Nat use ℕ
+from Rattle.passhash.specs.Calls use IsHash, computed, verdict_within
+from Rattle.passhash.specs.Cost use is_within
+from Rattle.passhash.specs.Text use Reads
+from Rattle.passhash.types use cost-Algorithm, stored-Stored
+from RattleGenerated.Prelude use Ok
+from native.List use length
+from std.Bool use true
+from std.List use List
+from std.Path use ◌≡◌
+
+-- A caller can still use both lemmas at these types.
+
+own_record : (password salt : List ℕ) (algorithm : cost-Algorithm) (text : List ℕ) (memory_limit work_limit : ℕ)
+    → is_within algorithm memory_limit work_limit ≡ true
+    → IsHash password salt algorithm text
+    → (it : stored-Stored) × Reads text it × (verdict_within password it memory_limit work_limit ≡ Ok true)
+own_record = own_password_within
+
+matching_hash : (password : List ℕ) (it : stored-Stored) (memory_limit work_limit : ℕ)
+    → verdict_within password it memory_limit work_limit ≡ Ok true
+    → computed password it.salt it.algorithm (length it.hash) ≡ it.hash
+matching_hash = accepted_password_within

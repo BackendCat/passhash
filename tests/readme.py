@@ -24,4 +24,7 @@ version = re.search(r'version = "(.+?)"', (root / "MODULE.bazel").read_text())[1
 named = re.findall(r'tags/v([\d.]+)\.tar|passhash-([\d.]+\d)|tag = "v([\d.]+)"', (root / "README.md").read_text())
 if len(named) != 4 or {"".join(it) for it in named} != {version}:
     sys.exit(f"README.md names the versions {named}, and this is {version}")
+caller = (root / "docs/first-use.md").read_text()
+if re.findall(r'tag = "v([\d.]+)"', caller) != [version]:
+    sys.exit(f"The first-use caller must pin v{version}")
 print("the documentation shows its examples as they are")

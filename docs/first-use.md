@@ -1,6 +1,6 @@
 # Count failed logins
 
-This caller uses the public passhash tag `v0.3.1`. Only a wrong password increments this counter. Never grant access from the counter alone. Only `Ok(true)` means the password matched. Refuse access separately on a damaged row, an over-budget hash or an oversized request. The 512-byte input cap is local policy and meets the length precondition. The two u64 byte limits cover the memory and work of the default hash.
+This caller needs the passhash tag `v1.0.0` to be available. It counts only checked mismatches. A truncated record or missing extra secret can also cause a mismatch. Never grant access from the counter alone. Only `Ok(true)` means the password matched. Refuse access separately on a damaged row, an over-budget hash or an oversized request. The 512-byte input cap is local policy and meets the length precondition. The two u64 byte limits cover the memory and work of the chosen cost. Set that cost explicitly so a later change to the default cannot put new records over budget.
 
 Start in an empty directory on x86-64 Linux with AVX2. Use Bash, Git, GCC, Python 3, curl,
 GNU tar, zstd, sha256sum and Bazelisk installed as `bazel`. The compiler
@@ -31,7 +31,7 @@ bazel_dep(name = "passhash")
 git_override(
     module_name = "passhash",
     remote = "https://github.com/BackendCat/passhash.git",
-    tag = "v0.3.1",
+    tag = "v1.0.0",
 )
 
 bazel_dep(name = "rattle")
@@ -65,7 +65,8 @@ fn count_failure(row: &str, attempt: &str) -> bool {
 #[unconfined]
 fn main() -> u8 {
     if count_failure("damaged", "sample") { return 1; }
-    let Ok(row) = passhash::hash(b"sample") else { return 2; };
+    let Some(cost) = passhash::Cost::argon2id(19456, 2, 1) else { return 2; };
+    let Ok(row) = passhash::hash_with(b"sample", cost) else { return 2; };
     if count_failure(&row, "sample") || !count_failure(&row, "other") { return 3; }
     println!("one failed login");
     0
@@ -80,5 +81,5 @@ bazel build //:check
 "$PWD/bazel-bin/check"
 ```
 
-The damaged row and the correct password leave the count unchanged. Only the wrong password counts. Expect `one failed login` and exit status 0. A nonzero exit means a check or
+The damaged row and the correct password leave the count unchanged. The second attempt against the new row gives a checked mismatch. Expect `one failed login` and exit status 0. A nonzero exit means a check or
 setup step failed.

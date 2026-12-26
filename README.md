@@ -3,7 +3,7 @@
 Stores server passwords as [Argon2id](https://www.rfc-editor.org/rfc/rfc9106) hashes, checks them at login, and says when to replace a stored password hash. For [Rattle](https://github.com/anthropics/rattle) programs.<br>
 Proved: `verify` requires a matching hash. It accepts the original password with the record that `hash` made for it.
 
-To use it in your own Rattle project, copy the [complete example](docs/first-use.md) and build it. Before you move to a newer version, read [what can change](docs/guarantees.md#using-another-release).
+To use it in your own Rattle project, copy the [complete example](docs/first-use.md) and build it. Before you move to a newer version, read [the 1.x contract](docs/stable.md).
 
 [![proved build](https://github.com/BackendCat/passhash/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/passhash/actions/workflows/proved.yml)
 [![Rattle at commit 3237c14](https://img.shields.io/badge/Rattle-3237c14-5cc8b8)](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56)
@@ -52,8 +52,8 @@ welcome
 You need Linux on x86-64 with AVX2, curl, GNU tar, zstd, GCC, Python 3 and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
 
 ```sh
-curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v0.3.1.tar.gz | tar -xz &&
-  cd passhash-0.3.1 && mkdir -p .cache/upstream &&
+curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.0.tar.gz | tar -xz &&
+  cd passhash-1.0.0 && mkdir -p .cache/upstream &&
   curl -fL https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst |
   tar --zstd -xC .cache/upstream &&
   printf 'register ann rosebud\nlogin ann wrong\nlogin ann rosebud\n' | bazel run //examples/accounts
@@ -73,17 +73,17 @@ bazel_dep(name = "passhash")
 git_override(
     module_name = "passhash",
     remote = "https://github.com/BackendCat/passhash.git",
-    tag = "v0.3.1",
+    tag = "v1.0.0",
 )
 
 bazel_dep(name = "rattle")
 local_path_override(
     module_name = "rattle",
-    path = "/path/to/passhash-0.3.1/.cache/upstream/rattle",
+    path = "/path/to/passhash-1.0.0/.cache/upstream/rattle",
 )
 ```
 
-If Bazel reports a missing `sha2_512` package or two crates with that name, check the versions in your root module. With ratchet 0.4.1 use passhash 0.3.1.
+If Bazel reports a missing `sha2_512` package or two crates with that name, check the versions in your root module. With ratchet 0.4.1 use passhash 1.0.0.
 
 ## Storing the texts
 
@@ -94,7 +94,7 @@ If `needs_rehash` asks for a new text after a login, **replace only the text tha
 UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 ```
 
-Only `Ok(false)` means the password failed the check. Refuse access on `Malformed` and `TooCostly` too, but log the error instead of counting a wrong password.
+Only `Ok(false)` is a checked mismatch. A damaged record can also give this result. Refuse access on `Malformed` and `TooCostly` too, but log the error instead of counting a wrong password.
 Before importing records, check that the original password encoding and any extra secret are available. A cut record can still look complete. [Passwords in a server](docs/passwords.md) has every call, other costs, and texts of other programs.
 
 ## Hashes and a cipher alone

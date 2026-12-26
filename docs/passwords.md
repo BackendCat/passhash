@@ -55,11 +55,11 @@ A password is bytes, here the UTF-8 of a string. A login has to encode it as the
 UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read
 ```
 
-Each text has a salt of its own, so no two are the same, and this needs no other column. If no row changes, leave it: the text that is there is newer. If you end a user's sessions when the password changes, read the row and check the password again.
+`hash` requests fresh random salt. Reusing the salt in `hash_with_salt` can repeat a record. Use a revision counter too if a row can return to an earlier value. If no row changes, leave it: the text that is there is newer. If you end a user's sessions when the password changes, read the row and check the password again.
 
-- **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and then every password is wrong.
+- **The column** takes 256 bytes of ASCII, distinguishes upper and lower case, and refuses a text that is too long instead of cutting it. Texts of `hash` have 97 bytes, those of other programs up to 200. A cut text can look like a whole one, and the right password can fail.
 - **A separate secret** ("pepper") that another program mixed in is not in its texts. `verify` can't know of it and says `Ok(false)` to the right password. Such texts need the program that made them. Try some accounts whose password you know before you move.
-- **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so 128 MiB are enough for six logins with texts of `hash`. Let the others wait, and give `verify_within` the most that you can spare for one.
+- **A text from outside** can cost far more than yours: up to 1 GiB and some seconds in `verify`. Memory for all logins at once is what your server needs, so six logins with texts of `hash` charge 114 MiB before overhead. Let the others wait, and give `verify_within` the most that you can spare for one.
 - **A missing name** has no stored text. Returning immediately can reveal which accounts exist.
   Hash the password all the same, as [the example](../examples/accounts/src/main.rt) does. Texts that cost more or less than `hash` still differ.
 - **`TooCostly` and `Malformed` are no wrong passwords.** Log them, and don't count them against the user.
@@ -80,7 +80,7 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 | Call | |
 |---|---|
 | `hash(password)` | The text to store, with 16 new random bytes of salt and the recommended cost. `Err(NoRandomness)` if the system gives none. |
-| `verify(password, stored)` | `Ok(true)` or `Ok(false)`. `Err(Malformed)` if the text is damaged or of another kind, `Err(TooCostly)` if it is over a limit. |
+| `verify(password, stored)` | `Ok(true)` or `Ok(false)`. `Err(Malformed)` if the syntax or parameters are invalid or unsupported, `Err(TooCostly)` if it is over a limit. |
 | `verify_within(password, stored, memory_limit, work_limit)` | `verify` with your own limits, in bytes: lower for a small server, or higher. Below 19,922,944 of memory or 39,845,888 of work, it refuses every text of `hash`. |
 | `needs_rehash(stored)` | Whether to replace the text by a new one of `hash`. |
 | `Cost::argon2id(memory, passes, lanes)`, `Cost::scrypt(log_n, r, p)` | A cost of your own, with `memory` in KiB. `None` if a number is out of range or over a limit, but not if it is weak. |
@@ -108,7 +108,7 @@ Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. Th
 Before you move a database, try your texts with `verify`. RFC 9106's first choice (2 GiB) and scrypt with ln=20, r=8 are above its limits: they need `verify_within`.
 
 - **Memory** counts all blocks that a hash holds at once. Without enough, the program aborts, so limit how many logins run at once. Who can write to your database can make a login take all that the limits allow.
-- **Work** bounds the time: [up to about 6 seconds](#speed) for `verify`. What scrypt hashes with SHA-256 is in it.
+- **Work** counts mixing. The slowest measured `verify` took [about 6 seconds](#speed) on one machine. What scrypt hashes with SHA-256 is in it.
 
 ## Speed
 
@@ -156,7 +156,7 @@ What they say of themselves, in December 2026:
   `Malformed`. So is Django's `argon2$argon2id$..`, until you cut off its first word.
 - **To notice a separate secret** ("pepper") or associated data. If the text names them, by `keyid` or `data`, it is `Malformed`. If it does not, nothing in it says so, and
   the right password is `Ok(false)`, like a wrong one.
-- **To notice each cut text.** One that was cut at certain places is a whole text with a shorter hash, and then every password is `Ok(false)`.
+- **To notice each cut text.** One that was cut at certain places is a whole text with a shorter hash, and the original password can give `Ok(false)`.
 - **That OpenSSL reads each scrypt text.** RFC 7914 and OpenSSL want ln below 16 r. We take ln=17 with r=1 too, and `Cost::scrypt` makes it.
 - **A wise cost.** `Cost::argon2id(8, 1, 1)` is taken. The three numbers are all `u32`, so mind their order: memory in KiB, passes, lanes.
 - **Enough memory.** Each login takes 19 MiB for its time, or as much as its text asks for, and a program without memory aborts, with all its logins. Limit how many run at once:
@@ -168,5 +168,5 @@ What they say of themselves, in December 2026:
 - **That nothing stays in memory.** Nothing is wiped, and it can get into the swap or a core file. A server can switch core files off with
   `prctl_set_dumpable(4, 0)`.
 - **That one call of `getrandom` was the only one.** The contract says where the salt comes from. That nothing was drawn and thrown away before is only read in the source.
-- **Which memory is read**: it depends on the password, by design of both algorithms. The Base64 code looks up a table by the bytes of salt and hash.
+- **Which memory is read**: it depends on the password, by design of both algorithms.
 - **Faster hashes with more lanes.** They run one after another.

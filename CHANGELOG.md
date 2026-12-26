@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0
+
+From 0.3.1, change the root pin and rebuild. Password records, calls
+and default costs are unchanged. The [1.x contract](docs/stable.md)
+covers the reader, cost limits, renewal and proof imports. The tests
+replay Argon2id and scrypt records written by all five 0.x releases.
+
 ## 0.3.1 - 2026-12-26
 
 If you copied `examples/accounts`, hash the submitted password even when the name is missing, discard the result and return the usual refusal. Updating passhash alone leaves your copy unchanged. The old example answered missing names immediately. Use the same cost as for new accounts and count these attempts toward your login limits. Imported hashes with different costs can still take different times. Existing password records need no conversion.

@@ -4,6 +4,7 @@ rattle_binary(
     name = "parts",
     o3 = True,
     deps = [
+        "//:passhash",
         "//hashing/sha256",
         "//hashing/kdf",
         "//hashing/sha2_512",
