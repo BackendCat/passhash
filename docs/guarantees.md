@@ -43,7 +43,7 @@ limits would still meet it.
 | Promise | Held by | Where |
 |---|---|---|
 | `Ok(true)` comes exactly if the password's hash, with the text's salt and numbers, is the stored hash, all of it | proof, tests | `verify_within` (`verdict_within`, `is_same`); `verify_cases` |
-| A damaged text is `Err(Malformed)` and never `Ok(false)`, unless the damage gives another complete text | proof, tests with thousands of small changes | `verify` (`malformed`), `read`; `verify_cases` |
+| A damaged text is `Err(Malformed)` and never `Ok(false)`, unless the damage gives another complete text | proof, 1,500 candidates per run excluding costly checks | `verify` (`malformed`), `read`; `verify_cases` |
 | No text with a hash below 12 bytes or a salt below 8 is taken | proof, tests | `is_well_formed`; `verify_cases` |
 | A text has one spelling: no zero in front of a number, padding, blank, line end or other order | proof, tests | `Reads`; `verify_cases` (`ODD_TEXTS`, `damaged`) |
 | Argon2id texts of argon2-cffi are taken, and so are those of others that write the same form, within the limits | tests with argon2-cffi; **nothing** for PHP, Go and libsodium | `verify_cases` |
