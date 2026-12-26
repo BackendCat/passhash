@@ -16,7 +16,8 @@ in `.cache/upstream`, at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56` and w
 ## Checks
 
 ```sh
-bazel build //:passhash //hashing/... //examples/...    # with all proofs. The first time: minutes, up to 14 GiB of memory
+bazel build //:passhash //hashing/... //sealing/... //examples/... //tests/parts  # with all proofs. The first time: minutes, up to 14 GiB of memory
+bazel-bin/tests/parts/parts
 tests/refused/code.sh                                   # plants 21 bugs, which the proved build has to refuse: 2 minutes
 python3 tests/readme.py                                 # the README shows its examples as the files have them
 ```
@@ -32,7 +33,7 @@ python3 -m pip install --require-hashes -r tests/requirements.txt
 tests/run.sh
 ```
 
-`tests/storing.py` plays what the README says about databases and texts of other programs. `tests/run.sh SEED` repeats the random cases of a run. After it, this repeats the README's times, in 2 minutes:
+`tests/storing.py` plays what the README says about databases and texts of other programs. `tests/run.sh SEED` repeats the random cases of a run. After it, this repeats the times in docs/passwords.md, in 2 minutes:
 
 ```sh
 taskset -c 3 python3 tests/speed.py .scratch/unproved/driver

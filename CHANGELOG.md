@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - unreleased
+
+- The password calls and text formats of 0.2.1 stay. The longer storage guide is in [Passwords](docs/passwords.md).
+- SHA-256, SHA-512 and HMAC-SHA-256 accept input in parts. A failed addition means the byte count would overflow.
+  The SHA-256 bit length has a smaller standard limit. See [Guarantees](docs/guarantees.md).
+- SHA-384 shares the SHA-512 block code. The ChaCha20 target includes the initial block number and a block mask.
+  This is a raw cipher without authentication.
+- The unverified rows still concern recommended costs, timing on other machines, some third-party formats and
+  concurrent callers. They depend on external advice, implementations or scheduling. No earlier promise was removed.
+
 ## 0.2.1 - 2026-12-26
 
 The code of the library is that of 0.2.0. What changes is what we say about your database, since a server that followed our example could undo a new password.

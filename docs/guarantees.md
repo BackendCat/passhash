@@ -1,7 +1,7 @@
 # What passhash promises
 
-The rows are about version 0.2.1. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
-same code, built without proofs, with Python's hashlib and the reference Argon2. They are functions of `tests/compare.py`, if no other file is named.
+The rows are about the 0.3.0 checkout. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
+same code, built without proofs, with Python's hashlib and the reference Argon2. The split and cipher tests use the proved binary in `tests/parts`. Other tests are functions of `tests/compare.py`, if no other file is named.
 *Nothing*: we mean it, and no check of ours holds it.
 
 A contract for `verify` alone would be kept by a library that calls every text damaged. Here it says for which texts that is the answer, and that good
@@ -61,6 +61,24 @@ texts of other programs are taken is tested.
 | Argon2 d, i and id, scrypt, PBKDF2 and HMAC with SHA-256, SHA-256 and BLAKE2b give what the definitions say, for each input that their `requires` allows | proof | `ensures value` of each |
 | The definitions are those of the standards | tests with the standards' examples and with thousands of random inputs | `vectors`, `argon2_cases`, `argon2_with_secret_cases`, `scrypt_cases`, `pbkdf2_cases` |
 
+**Hash a file or authenticate a message**
+
+| Promise | Held by | Where |
+|---|---|---|
+| SHA-384 and SHA-512 give the digest of the whole slice under the FIPS 180-4 definitions here | proof | `sha2_512`, `sha384` and `sha512` contracts |
+| The standard examples give the published bytes | proof for SHA-512, tests for SHA-384 | `sha2_512/lemmas/Examples.antt`, `tests/parts` (`main`, abc) |
+| `start` represents empty input and `sha256::start_after` includes exactly the supplied block | proof | `stream-start-returns`, `stream-start_after-returns` |
+| SHA-256, SHA-512 and HMAC-SHA-256 accept the next slice exactly when the total byte count fits in 64 bits, including the 64-byte HMAC prefix | proof | `add` (`overflow`) in both `stream.rt` files and `mac.rt`, `mac-start-returns` |
+| Finishing after successful additions gives the one-shot answer on their concatenation with the original key for HMAC | proof | `Holds`, `stream-add-returns`, `stream-finish-returns`, `mac-add-returns`, `mac-finish-returns` |
+| Empty input, split padding blocks and a long HMAC key work | tests | `tests/parts/src/main.rt` (`main` and `in_parts`) |
+
+**Combine text with a ChaCha20 stream**
+
+| Promise | Held by | Where |
+|---|---|---|
+| `mask` gives 64 bytes for the supplied block number and `chacha20` starts there, including across eight-block batches | proof, tests | `sealing/chacha20/src/lib.rt` contracts, `lemmas/Examples.antt` (`zero_key`), `tests/parts` (`main`) |
+| A second call on the result with the same arguments restores every byte | proof | `sealing/chacha20/lemmas/Back.antt` (`back`) |
+
 **In any program**
 
 | Promise | Held by | Where |
@@ -81,6 +99,8 @@ texts of other programs are taken is tested.
 | Two servers whose `hash` spends different costs don't replace each other's texts in turn, if both ask `needs_rehash` of 0.2.0 or later, or `needs_rehash_with` for the cost that they hash with. [Not with 0.1.0](#what-we-do-not-promise) | proof for these two rules | `lemmas/Agreement.antt` (`no_return`) |
 | A text over a limit is `Err(TooCostly)` in `verify`, and `needs_rehash` leaves it alone, as it does with one that can't be read | proof, tests | `verdict`, `is_due`; `needs_rehash_cases` |
 | Several threads can call at once | nothing: there is no shared state in the source | |
+| Finishing leaves the state available for another addition | proof, tests for SHA-512 | `finish` takes a shared reference, `tests/parts` (`main`) |
+| HMAC keys up to a block and longer than a block follow the same padding rule as the one-shot call | proof, tests | `whole_block`, `mac-start-returns`, `tests/parts` (`main`) |
 
 ## What we rely on
 
@@ -91,42 +111,25 @@ texts of other programs are taken is tested.
 - **The system's random bytes.** If they repeat, equal passwords can be seen.
 - **The processor** takes as long for one byte as for another where no jump and no address depends on it.
 - **OWASP's advice** grows with the years. `hash` follows in a new version, and `needs_rehash` with it.
+- **SHA-2, HMAC and ChaCha20.** Their security is assumed. A proof of output bytes alone cannot establish it.
 
 ## What we do not promise
 
-- **That each weaker text is renewed.** If a text has more memory and less work than a new one, or the other way round, nobody can say which is dearer without the
-  prices of the attacker's machines, and it stays. So 20 MiB with one pass stay, with half the work of a new text. A cost of your own with at least that memory finds
-  them: `needs_rehash_with(text, cost)`, then `hash_with(password, cost)`.
-- **That memory and work are all of a cost.** A byte of scrypt counts like one of Argon2id. It takes about as long or up to twice, and OWASP rates it lower.
-- **Texts over the limits.** RFC 9106's first choice (`m=2097152,t=1,p=4`) and scrypt with ln=20, r=8 are `TooCostly` for `verify`. Use `verify_within(password,
-  text, 1 << 31, 1 << 32)`. `hash_with` makes no such texts.
-- **That a renewal comes in time.** Between reading a row and writing it, the password may have changed. The library never sees your database: write over the text
-  that was read, and over no other.
-- **That a password that was changed stays changed.** A backup of the database has the old texts, and with them the old passwords are good again. After a restore,
-  let everybody whose password changed since then choose a new one.
-- **Peace with servers of 0.1.0.** Their `needs_rehash` was true for each text below any number of their cost. If you hash with a cost of your own, such as 40 MiB
-  with one pass, one of them replaces that text at each login, and yours replaces it again. Bring all servers to 0.2 before you change the cost.
-- **That a renewal keeps the length of a hash.** Texts of `hash` have 16 bytes of salt and 32 of hash. A text of another program with more of them and with less
-  memory or work is replaced by such a one.
-- **That a costly text does no harm.** Who can write to your database can make a login take what the limits allow. On a small server, give `verify_within` lower ones,
-  but not below the cost that you hash with: 19,922,944 bytes of memory and 39,845,888 of work for `hash`. Else nobody can log in.
-- **One password for each scrypt text.** scrypt and PBKDF2 begin with HMAC, which takes "abc" and "abc" with a zero byte behind it for the same key, and a
-  password over 64 bytes for its SHA-256. So does every other program. Texts of `hash` have none of this.
-- **Reading other kinds:** Argon2i and Argon2d (older versions of PHP and argon2-cffi made Argon2i), Argon2 of version 16, PBKDF2 and bcrypt. They are
-  `Malformed`. So is Django's `argon2$argon2id$..`, until you cut off its first word.
-- **To notice a separate secret** ("pepper") or associated data. If the text names them, by `keyid` or `data`, it is `Malformed`. If it does not, nothing in it says so, and
-  the right password is `Ok(false)`, like a wrong one.
-- **To notice each cut text.** One that was cut at certain places is a whole text with a shorter hash, and then every password is `Ok(false)`.
-- **That OpenSSL reads each scrypt text.** RFC 7914 and OpenSSL want ln below 16 r. We take ln=17 with r=1 too, and `Cost::scrypt` makes it.
-- **A wise cost.** `Cost::argon2id(8, 1, 1)` is taken. The three numbers are all `u32`, so mind their order: memory in KiB, passes, lanes.
-- **Enough memory.** Each login takes 19 MiB for its time, or as much as its text asks for, and a program without memory aborts, with all its logins. Limit how many run at once:
-  the memory that you have for them, divided by the limit that you give `verify_within`.
-- **A short answer to a long password.** Set a limit, as the example does.
-- **The same time for a name without an account.** Hash something there too.
-- **That equal letters are equal bytes.** Two systems may send an accented letter in two ways. Normalise before `hash`, and always in the same way.
-- **That a text belongs to its user.** Who copies the text of one user to another has given them the password too.
-- **That nothing stays in memory.** Nothing is wiped, and it can get into the swap or a core file. A server can switch core files off with
-  `prctl_set_dumpable(4, 0)`.
-- **That one call of `getrandom` was the only one.** The contract says where the salt comes from. That nothing was drawn and thrown away before is only read in the source.
-- **Which memory is read**: it depends on the password, by design of both algorithms. The Base64 code looks up a table by the bytes of salt and hash.
-- **Faster hashes with more lanes.** They run one after another.
+- **Authentication from ChaCha20.** Use an authenticated format such as age for files. Never reuse a nonce with a key.
+  Block numbers wrap. Keep the number of 64-byte blocks at most 2^32 minus the first number.
+- **Unlimited input.** For SHA-256 use fewer than 2^61 bytes. For HMAC apply that bound to the key and to the message plus
+  64 bytes. The encoded bit length wraps before the byte counter overflows.
+- **Fixed memory during addition.** A partial block can require a temporary copy of the next slice. Feed bounded chunks.
+  Only the remainder and hash state persist between calls. Keep HMAC state private. No secret is wiped.
+- **Every weaker text renewed.** A higher memory cost with less work can stay. Choose a cost that covers both.
+  Version 0.1.0 can undo a renewal by another server. Upgrade all servers before changing costs.
+- **One password per scrypt text.** HMAC pads short keys with zero bytes and hashes keys longer than 64 bytes first.
+  Use Argon2id for new accounts.
+- **Unlimited login resources.** Memory exhaustion aborts the program. Bound concurrency. Costs above the defaults
+  need `verify_within`. Validate costs before storing a new text.
+- **Database consistency.** Update only the row you read. A restore can bring old passwords back.
+- **Universal interoperability or constant time.** Check imports before migration and use the same password encoding.
+  Neither a pepper nor a truncated hash is always detectable. Memory accesses can depend on the password.
+
+[Operational limits](passwords.md#operational-limits) lists the exact exceptions, including OpenSSL, Django,
+older servers, backup restores, numeric bounds and mitigations.
