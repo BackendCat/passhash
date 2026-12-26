@@ -123,7 +123,7 @@ The proved build checks them with published examples, and the tests with other p
 
 - A login takes **19 MiB**, and 14 ms on a laptop of 2025, a text of another program up to 1 GiB. Without memory the program aborts: bound the logins at once, or use `verify_within`.
 - Passwords have to be shorter than 4 GiB. The compiler asks for a proof, which a length check like the example's gives. A build without proofs doesn't ask.
-- Nothing wipes secrets from memory. Which memory Argon2id and scrypt read depends on the password.
+- Nothing wipes secrets from memory. Which memory Argon2id and scrypt read depends on the password. For the rest, [a test](docs/guarantees.md#what-we-do-not-promise) finds no such dependence.
 - A name without an account is answered faster than a wrong password. Hash something there too if names are secret.
 - bcrypt, PBKDF2 texts and Argon2i are not read. For Python take [argon2-cffi](https://argon2-cffi.readthedocs.io/). [Other Rattle libraries](docs/passwords.md#others) have bcrypt and more.
 

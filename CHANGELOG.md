@@ -1,5 +1,11 @@
 # Changelog
 
+## Not released yet
+
+- Writing and reading Base64 no longer looks symbols up in a table or branches on them. Texts and calls are the same.
+- New: `tests/secret_time.py` marks secrets in a finished program and names each jump, address and division that depends on one. Except in Argon2 and scrypt it finds
+  none here but the answers. The other libraries use it too. `tests/timing.py` compares times.
+
 ## 0.3.0 - 2026-12-26
 
 **If you store passwords, nothing changes.** Calls, texts and speed are those of 0.2.1, and there is nothing to do. The long part of the README is now in

@@ -52,6 +52,7 @@ limits would still meet it.
 | `verify_within` takes any limits, none of its numbers overflows, and a text within them is computed, also RFC 9106's first choice and scrypt with ln=20 | proof, tests | `Algorithm::memory`, `Algorithm::work`, `kdf::scrypt`; `verify_within_cases` |
 | At the limits of `verify` that takes some seconds: 2.3 for Argon2id, and up to 5.8 for scrypt with small blocks | nothing, measured on one laptop | `tests/speed.py` |
 | Neither a jump nor an address in the comparison of two hashes depends on their bytes, so its time does not tell where they differ | tests: a script follows the bytes through the machine code, of the proved program too | `tests/constant_time.py` |
+| Except in Argon2 and scrypt, no jump, no address and no division depends on the password, the salt, the hash or a key, also not where Base64 is written or read. That holds for the calls listed there, built by Rattle at 3237c14 for x86-64 with AVX2 | tests: the program runs under Valgrind with the secrets marked. Seventeen planted leaks are all found | `tests/secret_time.py`, `tests/secret_time.txt`; `tests/leaks.py` |
 
 **Renew old texts**
 
@@ -149,7 +150,10 @@ limits would still meet it.
   need `verify_within`. Validate costs before storing a new text.
 - **Database consistency.** Update only the row you read. A restore can bring old passwords back.
 - **Universal interoperability or constant time.** Check imports before migration and use the same password encoding.
-  Neither a pepper nor a truncated hash is always detectable. Memory accesses can depend on the password.
+  Neither a pepper nor a truncated hash is always detectable. Argon2d reads memory at places that depend on the password in all passes, Argon2id
+  from the middle of the first pass on, and scrypt in its second half. RFC 9106 and RFC 7914 prescribe that. Whoever runs a program on the same
+  processor and watches that can try guesses of the password at less than the full cost. Everything else is [only tested](#check-and-store-passwords), on the machine code of one
+  compiler, and says nothing about a processor that multiplies some numbers faster.
 
 [Operational limits](passwords.md#operational-limits) lists the exact exceptions, including OpenSSL, Django,
 older servers, backup restores, numeric bounds and mitigations.
