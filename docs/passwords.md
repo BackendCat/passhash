@@ -106,7 +106,7 @@ The recommended cost is the least of [OWASP](https://cheatsheetseries.owasp.org/
 
 Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. These are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Refused are Argon2i, Argon2d, version 16 or none, `keyid`, `data`, padding, zeros in front of a number, anything behind the hash, such as a line end or zero bytes, and other algorithms, such as bcrypt. Django writes `argon2` in front: cut that word off.
 
-Before you move a database, try your texts with `verify`. RFC 9106's first choice (2 GiB) and scrypt with ln=20, r=8 are above its limits: they need `verify_within`.
+Before you move a database, try your texts with `verify`. RFC 9106's first choice (2 GiB) and scrypt with ln=20, r=8, p=1 are above its limits: they need `verify_within`.
 
 - **Memory** counts all blocks that a hash holds at once. Without enough, the program aborts, so limit how many logins run at once. Who can write to your database can make a login take all that the limits allow.
 - **Work** counts mixing. The slowest measured `verify` took [about 6 seconds](#speed) on one machine. What scrypt hashes with SHA-256 is in it.
@@ -140,7 +140,7 @@ What they say of themselves, in December 2026:
   them: `needs_rehash_with(text, cost)`, then `hash_with(password, cost)`.
 - **That memory and work are all of a cost.** A byte of scrypt counts like one of Argon2id. It takes about as long or up to twice, and OWASP rates it lower.
 - **Texts over the limits.** RFC 9106's first choice (`m=2097152,t=1,p=4`) and scrypt with ln=20, r=8 are `TooCostly` for `verify`. Use `verify_within(password,
-  text, 1 << 31, 1 << 32)`. `hash_with` makes no such texts.
+  text, 1 << 31, 1 << 32)`. For other records, check both charges first.
 - **That a renewal comes in time.** Between reading a row and writing it, the password may have changed. The library never sees your database: write over the text
   that was read, and over no other.
 - **That a password that was changed stays changed.** A backup of the database has the old texts, and with them the old passwords are good again. After a restore,
