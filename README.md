@@ -12,7 +12,7 @@ Stores the passwords of a web app or server as [Argon2id](https://www.rfc-editor
 
 ## Example
 
-What a server does with a password, from [examples/accounts](examples/accounts/src/passwords.rt):
+If somebody copies your table of accounts, each guess at a password then costs them 19 MiB of memory and two passes over it, instead of one quick SHA-256. This is what a server does with a password, from [examples/accounts](examples/accounts/src/passwords.rt):
 
 <!-- example: examples/accounts/src/passwords.rt 3-39 -->
 ```rust
@@ -85,7 +85,19 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 ## Install
 
-You need x86-64 Linux, [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`, and Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has that already built, unofficially. Copy `.bazelversion` and `.bazelrc` from this repository, and add to `MODULE.bazel`:
+You need x86-64 Linux, [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`, and Rattle at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`. [rattle-prebuilt](https://github.com/BackendCat/rattle-prebuilt) has that already built, unofficially. These lines fetch it and [the example](examples/accounts), and try the example:
+
+```sh
+curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v0.2.1.tar.gz | tar -xz &&
+  cd passhash-0.2.1 && mkdir -p .cache/upstream &&
+  curl -fL https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst |
+  tar --zstd -xC .cache/upstream &&
+  printf 'register ann rosebud\nlogin ann rosebud\n' | bazel run //examples/accounts
+```
+
+It says `registered` and `welcome`. The first run also checks Rattle's library: 7 minutes in a test with empty caches, and up to 14 GiB of memory.
+
+For a program of your own, copy `.bazelversion` and `.bazelrc` from this repository, and add to `MODULE.bazel`:
 
 ```starlark
 bazel_dep(name = "passhash")
@@ -102,7 +114,7 @@ local_path_override(
 )
 ```
 
-Then put `"@passhash//:passhash"` in the `deps` of your `rattle_binary`, as [examples/accounts](examples/accounts/BUILD.bazel) does. The first run also checks Rattle's library: minutes, up to 14 GiB.
+Then put `"@passhash//:passhash"` in the `deps` of your `rattle_binary`, as [examples/accounts](examples/accounts/BUILD.bazel) does.
 
 ## Calls
 
