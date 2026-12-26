@@ -26,7 +26,14 @@ fn main() {
             for key in [input.get(..0).unwrap(), input.get(..64).unwrap(), input.get(..65).unwrap()] {
                 let state = kdf::mac::add(kdf::mac::start(key), a).unwrap();
                 let state = kdf::mac::add(state, b).unwrap();
-                assert_eq!(kdf::mac::finish(&state), kdf::hmac_sha256(key, bytes));
+                let mut code = kdf::hmac_sha256(key, bytes);
+                assert_eq!(kdf::mac::finish(&state), code);
+                assert!(kdf::mac::verify(&state, &code));
+                code[31] ^= 128;
+                assert!(!kdf::mac::verify(&state, &code));
+                code[31] ^= 128;
+                code[0] ^= 1;
+                assert!(!kdf::mac::verify(&state, &code));
             }
         }
     }

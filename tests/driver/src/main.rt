@@ -3,11 +3,13 @@
 
 use argon2::{Inputs, Kind, argon2};
 use blake2b::blake2b;
-use kdf::{hmac_sha256, pbkdf2_hmac_sha256, scrypt};
+use chacha20::{chacha20, mask};
+use kdf::{hmac_sha256, mac, pbkdf2_hmac_sha256, scrypt};
 use passhash::{
     Cost, NoRandomness, Unreadable, hash, hash_with, hash_with_salt, is_below, needs_rehash, needs_rehash_with, verify,
     verify_within,
 };
+use sha2_512::{sha384, sha512};
 use sha256::sha256;
 use std::io;
 
@@ -25,6 +27,32 @@ fn main() -> u8 {
 fn answer(words: &[&str]) -> String {
     let result = match (words[0], &words[1..]) {
         ("sha256", [message]) => sha256(&bytes(message)).to_vec(),
+        ("sha384", [message]) => sha384(&bytes(message)).to_vec(),
+        ("sha512", [message]) => sha512(&bytes(message)).to_vec(),
+        ("sha256_in_parts", parts) => {
+            let mut state = sha256::start();
+            for part in parts {
+                state = sha256::add(state, &bytes(part)).unwrap();
+            }
+            sha256::finish(&state).to_vec()
+        }
+        ("sha512_in_parts", parts) => {
+            let mut state = sha2_512::start();
+            for part in parts {
+                state = sha2_512::add(state, &bytes(part)).unwrap();
+            }
+            sha2_512::finish(&state).to_vec()
+        }
+        ("hmac_in_parts", [key, parts @ ..]) => mac::finish(&coded(key, parts)).to_vec(),
+        ("hmac_verify", [code, key, parts @ ..]) => {
+            return format!("{}", mac::verify(&coded(key, parts), bytes(code).first_chunk::<32>().unwrap()));
+        }
+        ("chacha20", [key, first, nonce, text]) => {
+            chacha20(bytes(key).first_chunk::<32>().unwrap(), number(first), bytes(nonce).first_chunk::<12>().unwrap(), &bytes(text))
+        }
+        ("mask", [key, number_of_block, nonce]) => {
+            mask(bytes(key).first_chunk::<32>().unwrap(), number(number_of_block), bytes(nonce).first_chunk::<12>().unwrap())
+        }
         ("argon2", [kind, password, salt, secret, associated, memory, passes, lanes, count]) => {
             let kind = match *kind {
                 "d" => Kind::D,
@@ -75,6 +103,15 @@ fn answer(words: &[&str]) -> String {
         _ => return format!("unknown: {}", words[0]),
     };
     hex(&result)
+}
+
+#[unconfined]
+fn coded(key: &str, parts: &[&str]) -> mac::Parts {
+    let mut state = mac::start(&bytes(key));
+    for part in parts {
+        state = mac::add(state, &bytes(part)).unwrap();
+    }
+    state
 }
 
 #[unconfined]

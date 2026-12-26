@@ -1,8 +1,8 @@
 """Compares every call with its standard's own vectors, and on random input with other implementations.
 
 Usage: tests/compare.py DRIVER [SEED]. It prints one line for each call and exits with 1 at the first difference.
-The others are Python's hashlib, base64 and re, and the reference Argon2 by way of argon2-cffi. Linux on x86-64 only: it reads
-/proc, and has the kernel refuse a system call.
+The others are Python's hashlib, base64 and re, the program `openssl`, and the reference Argon2 by way of argon2-cffi. Linux on
+x86-64 only: it reads /proc, and has the kernel refuse a system call.
 """
 
 import base64
@@ -68,6 +68,62 @@ def sha256_cases():
     for size in list(range(131)) + [draw.randrange(5000) for _ in range(300)]:
         message = draw.randbytes(size)
         yield f"sha256 {shown(message)}", hashlib.sha256(message).hexdigest()
+
+
+def sha512_cases():
+    for size in list(range(260)) + [draw.randrange(5000) for _ in range(300)]:
+        message = draw.randbytes(size)
+        yield f"sha512 {shown(message)}", hashlib.sha512(message).hexdigest()
+        yield f"sha384 {shown(message)}", hashlib.sha384(message).hexdigest()
+
+
+def cut(message, block):
+    """The message in parts, some of them empty, and many with an end at or beside the end of a block."""
+    ends = []
+    for _ in range(draw.randrange(6)):
+        near = block * draw.randrange(len(message) // block + 1) + draw.randrange(-1, 2)
+        ends.append(min(max(draw.choice((near, draw.randrange(len(message) + 1))), 0), len(message)))
+    ends = [0, *sorted(ends), len(message)]
+    return " ".join(shown(message[start:end]) for start, end in zip(ends, ends[1:]))
+
+
+def drawn_message(block):
+    size = max(0, draw.choice((draw.randrange(5000), draw.randrange(6) * block + draw.randrange(-20, 21))))
+    return draw.randbytes(size)
+
+
+def cases_in_parts():
+    for _ in range(1500):
+        message = drawn_message(64)
+        yield f"sha256_in_parts {cut(message, 64)}", hashlib.sha256(message).hexdigest()
+        message = drawn_message(128)
+        yield f"sha512_in_parts {cut(message, 128)}", hashlib.sha512(message).hexdigest()
+        message, key = drawn_message(64), draw.randbytes(draw.choice((0, 1, 32, 63, 64, 65, draw.randrange(300))))
+        code = hmac.digest(key, message, "sha256")
+        yield f"hmac_in_parts {shown(key)} {cut(message, 64)}", code.hex()
+        yield f"hmac_verify {shown(code)} {shown(key)} {cut(message, 64)}", "true"
+        wrong = bytearray(code)
+        wrong[draw.randrange(32)] ^= 1 << draw.randrange(8)
+        yield f"hmac_verify {shown(wrong)} {shown(key)} {cut(message, 64)}", "false"
+
+
+def openssl_chacha20(key, number, nonce, text):
+    command = ["openssl", "enc", "-chacha20", "-K", key.hex(), "-iv", (number.to_bytes(4, "little") + nonce).hex()]
+    return subprocess.run(command, input=text, capture_output=True, check=True).stdout
+
+
+def chacha20_cases():
+    for size in (0, 1, 63, 64, 65, 511, 512, 513, 575, 576, 577, 1024, 1025, *(draw.randrange(5000) for _ in range(200))):
+        key, nonce, text = draw.randbytes(32), draw.randbytes(12), draw.randbytes(size)
+        first = draw.choice((0, 1, draw.randrange(2**32 - 100), 2**32 - max(1, (size + 63) // 64)))
+        sealed = openssl_chacha20(key, first, nonce, text)
+        yield f"chacha20 {key.hex()} {first} {nonce.hex()} {shown(text)}", sealed.hex()
+        yield f"mask {key.hex()} {first} {nonce.hex()}", openssl_chacha20(key, first, nonce, bytes(64)).hex()
+    # Behind the last number comes 0. OpenSSL counts on into the nonce there, so each block is asked by itself.
+    for before in range(1, 10):
+        key, nonce, text = draw.randbytes(32), draw.randbytes(12), draw.randbytes(64 * 10)
+        blocks = [openssl_chacha20(key, (2**32 - before + i) % 2**32, nonce, text[64 * i : 64 * i + 64]) for i in range(10)]
+        yield f"chacha20 {key.hex()} {2**32 - before} {nonce.hex()} {text.hex()}", b"".join(blocks).hex()
 
 
 def blake2b_cases():
@@ -581,6 +637,9 @@ def memory():
 
 check("vectors", vectors())
 check("sha256", sha256_cases())
+check("sha384 and sha512", sha512_cases())
+check("hashes and codes in parts", cases_in_parts())
+check("chacha20", chacha20_cases())
 check("blake2b", blake2b_cases())
 check("hmac", hmac_cases())
 check("pbkdf2", pbkdf2_cases())

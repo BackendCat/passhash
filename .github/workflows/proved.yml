@@ -52,7 +52,7 @@ jobs:
       - name: The proved example answers as it should, and its comparison of hashes leaks nothing
         run: |
           python tests/accounts.py bazel-bin/examples/accounts/accounts
-          python tests/constant_time.py bazel-bin/examples/accounts/accounts
+          python tests/constant_time.py bazel-bin/examples/accounts/accounts bazel-bin/tests/parts/parts:kdf::mac::is_same
 
       - name: Library of the compiler without proofs, for the tests
         working-directory: .cache/upstream/rattle

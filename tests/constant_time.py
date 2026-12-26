@@ -1,7 +1,8 @@
 """Reads the machine code of `is_same`, which compares two hashes: no jump and no address may depend on their bytes.
 
-Usage: tests/constant_time.py PROGRAM.. , each compiled with passhash. It needs `objdump`, and exits with 1 at the first
-instruction that depends on a byte, or that it does not know. That is about the instructions, not about how the processor runs them.
+Usage: tests/constant_time.py PROGRAM[:FUNCTION].. . Without a name the function is `passhash::is_same`, and the one that compares
+message codes is `kdf::mac::is_same`. It needs `objdump`, and exits with 1 at the first instruction that depends on a byte, or
+that it does not know. That is about the instructions, not about how the processor runs them.
 
 All memory but the stack and constants belongs to the two hashes, since the function gets nothing else. So whatever is read
 from there is secret, and so is what is computed from it. The secret registers are followed along every path."""
@@ -10,7 +11,6 @@ import re
 import subprocess
 import sys
 
-FUNCTION = "passhash::is_same"
 FLAGS, STACK = "flags", "stack"
 LOW_NAMES = {"a": "rax", "b": "rbx", "c": "rcx", "d": "rdx"}
 READS_ONLY = ("cmp", "test", "vptest", "ptest", "bt")
@@ -36,11 +36,11 @@ def split_operands(text):
     return re.findall(r"(?:[^,(]|\([^)]*\))+", text)
 
 
-def instructions(program):
+def instructions(program, function):
     text = subprocess.run(["objdump", "-d", "--no-show-raw-insn", program], capture_output=True, text=True, check=True).stdout
-    found = re.search(rf"^[0-9a-f]+ <{re.escape(FUNCTION)}>:\n((?:.+\n)+)", text, re.MULTILINE)
+    found = re.search(rf"^[0-9a-f]+ <{re.escape(function)}>:\n((?:.+\n)+)", text, re.MULTILINE)
     if not found:
-        sys.exit(f"{program} has no function {FUNCTION}")
+        sys.exit(f"{program} has no function {function}")
     code = []
     for line in found[1].splitlines():
         address, instruction = line.split("\t")[:2]
@@ -102,8 +102,8 @@ def after(instruction, secret):
     return secret | changed if is_result_secret else secret - (changed - {STACK})
 
 
-def look_at(program):
-    code = instructions(program)
+def look_at(program, function):
+    code = instructions(program, function)
     places = {address: i for i, (address, _) in enumerate(code)}
     before = [None] * len(code)
     before[0] = frozenset()
@@ -127,9 +127,10 @@ def look_at(program):
 
     jumps = sum(instruction.startswith("j") and not instruction.startswith("jmp") for _, instruction in code)
     if not any(state and state - {FLAGS} for state in before):
-        sys.exit(f"{program}: {FUNCTION} reads no hash, so this script looks at the wrong code")
-    print(f"{program}: {len(code)} instructions and {jumps} jumps of {FUNCTION}, none depends on a byte of a hash")
+        sys.exit(f"{program}: {function} reads no hash, so this script looks at the wrong code")
+    print(f"{program}: {len(code)} instructions and {jumps} jumps of {function}, none depends on a byte of a hash")
 
 
-for program in sys.argv[1:]:
-    look_at(program)
+for argument in sys.argv[1:]:
+    program, _, function = argument.partition(":")
+    look_at(program, function or "passhash::is_same")
