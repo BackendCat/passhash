@@ -64,6 +64,7 @@ pub fn sha384(message: &[u8]) -> [u8; 48]
     short
 }
 
+#[inline(always)]
 fn hash_from(initial: [u64; 8], message: &[u8]) -> [u8; 64]
     ensures {
         result ≡ specs.bytes_of_words
