@@ -4,6 +4,7 @@
 #![total]
 
 mod hmac;
+pub mod mac;
 mod pbkdf2;
 mod salsa20;
 mod scrypt;

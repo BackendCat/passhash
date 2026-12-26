@@ -8,6 +8,7 @@ from std.List use List, [], ◌∷◌
 abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
 allowances = [
   ("", no_more),
+  ("mac", allocations),
   ("pbkdf2::pbkdf2_hmac_sha256", allocations),
   ("pbkdf2::derived", allocations),
   ("scrypt::scrypt", allocations),

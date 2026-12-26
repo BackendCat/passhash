@@ -36,6 +36,8 @@ from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
+pub mod Mac
+
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc, blocks-next, blocks-zero,
     bytes_of-cons, bytes_of-nil, chain-next, chain-zero, double_rounds-next, double_rounds-zero,
     joined-next, joined-zero, looked_up-zero, map-next, mixed-next, mixed-zero, mixing-next,

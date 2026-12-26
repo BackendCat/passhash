@@ -5,6 +5,8 @@
 
 from Prim.Native.Nat use bit_and, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.sha256.types use stream-Parts as Parts
+from std.Path use ◌≡◌
 from native.List use drop, get_or, length, replicate, take
 from std.List use List, [], ◌++◌, ◌∷◌
 
@@ -137,3 +139,8 @@ bytes_of_words (word ∷ rest) = big_endian 4 word ++ bytes_of_words rest
 
 unfoldable pub sha256 : (message : List ℕ) → List ℕ
 sha256 message = bytes_of_words (hash_whole initial (message ++ padding (length message)))
+
+-- The whole blocks of the message are in the state, and the bytes after them wait.
+abbrev pub Holds : Parts → List ℕ → Type 0
+Holds p message =
+  (p.state ≡ hash_whole initial message) × (p.rest ≡ after_whole message) × (p.count ≡ length message)

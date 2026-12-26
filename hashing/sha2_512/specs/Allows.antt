@@ -1,0 +1,8 @@
+-- Only the incremental interface may allocate.
+
+from Prim.Native.String use String
+from RattleDescriptions.Mode use Allowance, allocations, no_more
+from std.List use List, [], ◌∷◌
+
+abbrev pub allowances {𝓁} : List (String × Allowance {𝓁})
+allowances = [ ("", no_more), ("stream", allocations) ]

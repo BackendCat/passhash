@@ -1,0 +1,72 @@
+-- A message in parts: what is left of the parts before, together with the next one.
+from RattleGenerated.Prelude use ThisTarget, ℕ, Some, List, [], length, inl, inr, drop, refl, ◌%◌, ◌/◌, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌≡◌, ◌≤◌
+mod Streaming ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Auto use with_lists
+from Rattle.sha256.crate.needs use
+    stream-add-returns-goal, stream-finish-returns-goal, stream-start-returns-goal, stream-start_after-returns-goal
+from Rattle.sha256.specs use after_whole, bytes_of_words, hash_whole, initial, padding, sha256
+from Rattle.sha256.specs.Lemmas.Steps use after_whole-done, after_whole-next, hash_whole-next, hash_whole-append, hash_whole-done
+from Rattle.sha256.specs use Holds
+from Rattle.sha256.types use stream-Parts as Parts
+from native.List use take_of_length-le, drop_of_length-le, drop-append_of_le, drop-drop, length-append, length-drop, length-eq-zero_iff
+from std.Path use ap, subst, sym, ◌∙◌
+
+after_whole-append : (front back : List ℕ) → after_whole (front ++ back) ≡ after_whole (after_whole front ++ back)
+after_whole-append front back =
+    let count = length front / 64 in
+    let more = length (after_whole front ++ back) / 64 in
+    let within : 64 * count ≤ length front = omega in
+    let blocks : 64 * (length (front ++ back) / 64) ≡ 64 * count + 64 * more =
+      omega (length-append front back, length-append (after_whole front) back, length-drop (64 * count) front) in
+    ap (λ n. drop n (front ++ back)) blocks
+    ∙ sym (drop-drop (64 * more) (64 * count) (front ++ back))
+    ∙ ap (drop (64 * more)) (drop-append_of_le (64 * count) front back within)
+
+pub stream-start-returns {𝓁} : stream-start-returns-goal {𝓁}
+unfolding initial
+stream-start-returns known = (sym (hash_whole-done initial [] omega), known.new.ensures.value ∙ sym (after_whole-done [] omega), refl)
+
+pub stream-finish-returns {𝓁} : stream-finish-returns-goal {𝓁}
+unfolding sha256
+stream-finish-returns known message holds =
+    let end : known.index.result.now ≡ after_whole message ++ padding (length message) =
+      grind (holds.1, holds.2, known.index.ensures.value, known.last_blocks-padded.ensures.padded, known.deref.ensures.value) in
+    let state : known.borrow-hash_whole_blocks.new ≡ hash_whole initial (message ++ padding (length message)) =
+      grind only (known.hash_whole_blocks.ensures.state, holds.0, end, hash_whole-append initial message (padding (length message))) in
+    known.digest.ensures.value ∙ ap bytes_of_words state
+
+pub stream-add-returns {𝓁} : stream-add-returns-goal {𝓁}
+stream-add-returns known before p holds ok =
+    let bytes = known.args.bytes.now in
+    let state = known.if-is_empty.state in
+    let rest = known.if-is_empty.rest in
+    let next = after_whole before ++ bytes in
+    let step : (state ≡ hash_whole (hash_whole initial before) next) × (rest ≡ after_whole next) =
+      elim known.if-is_empty.branch [
+        inl way ↦
+          let empty : after_whole before ≡ [] =
+            sym holds.1 ∙ (length-eq-zero_iff known.args.parts.rest).0 (grind) in
+          let same : next ≡ bytes = ap (λ front. front ++ bytes) empty in
+          (grind only (way.state-is, way.hash_whole_blocks.ensures.state, holds.0, same),
+           grind only (with_lists, way.rest-is, way.to_vec-rest.ensures.value, way.hash_whole_blocks.ensures.rest, same))
+      | inr way ↦
+          let text : way.deref.result.now ≡ next =
+            grind only (with_lists, holds.1, way.extend_from_slice.ensures.value, way.deref.ensures.value) in
+          (grind only (way.state-is, way.hash_whole_blocks-else-is_empty.ensures.state, holds.0, text),
+           grind only (with_lists, way.rest-is, way.to_vec-rest-else-is_empty.ensures.value,
+                       way.hash_whole_blocks-else-is_empty.ensures.rest, text))
+      ] in
+    let count : known.in_ok-count.field-0 ≡ length (before ++ bytes) =
+      grind (holds.2, known.len.ensures.value, known.checked_add-count.ensures.value, known.in_ok-count.is, length-append before bytes) in
+    let made : Parts = record { state = state; rest = rest; count = known.in_ok-count.field-0 } in
+    subst (λ item. Holds item (before ++ bytes)) {x = made} {y = p} (grind only ok)
+      (step.0 ∙ sym (hash_whole-append initial before bytes), step.1 ∙ sym (after_whole-append before bytes), count)
+
+pub stream-start_after-returns {𝓁} : stream-start_after-returns-goal {𝓁}
+unfolding initial
+stream-start_after-returns known =
+    let block = known.args.block.now in
+    let full : length block ≡ 64 = grind in
+    grind (hash_whole-next initial block omega, after_whole-next block omega,
+           take_of_length-le block {i = 64} omega, drop_of_length-le block {i = 64} omega,
+           hash_whole-done, after_whole-done)

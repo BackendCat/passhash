@@ -1,0 +1,24 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Mac ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kdf.crate.needs use mac-add-returns-goal, mac-finish-returns-goal, mac-start-returns-goal
+from Rattle.kdf.specs.Hmac use hmac, whole_block, xor_each
+from std.List use append-nil, append_assoc, ◌++◌
+from std.Path use refl, ◌∙◌
+
+pub mac-start-returns {𝓁} : mac-start-returns-goal {𝓁}
+mac-start-returns known =
+    grind (append-nil, known.start_after-inner.ensures.value)
+
+pub mac-add-returns {𝓁} : mac-add-returns-goal {𝓁}
+mac-add-returns known key before p holds ok =
+    let prefix = xor_each (whole_block key) 0x36 in
+    let inner = known.add-inner.ensures.value (prefix ++ before) _ holds.1 known.in_ok-inner.is in
+    grind only (holds.0, inner, ok, append_assoc prefix before known.args.bytes.now)
+
+pub mac-finish-returns {𝓁} : mac-finish-returns-goal {𝓁}
+unfolding hmac
+mac-finish-returns known key message holds =
+    let prefix = xor_each (whole_block key) 0x36 in
+    let inner = known.finish.ensures.value (prefix ++ message) holds.1 in
+    known.sha256_after.ensures.value ∙ rw (holds.0, inner) refl

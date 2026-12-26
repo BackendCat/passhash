@@ -1,0 +1,49 @@
+//! Incremental input, adapted from attested/hashing (MIT).
+use super::{INITIAL_STATE, digest, hash_whole_blocks, last_blocks};
+
+/// A message that comes in parts, hashed as far as its whole blocks go. `specs.Holds` says which message it is.
+#[derive(Drop)]
+pub struct Parts {
+    state: [u32; 8],
+    rest: Vec<u8>,
+    count: usize,
+    ghost waits: { length rest ≡ count % 64 },
+}
+
+pub fn start() -> Parts
+    ensures { specs.Holds result [] }
+{
+    Parts { state: INITIAL_STATE, rest: Vec::new(), count: 0 }
+}
+
+/// `None` if the message gets too long for a `usize`.
+pub fn add(parts: Parts, bytes: &[u8]) -> Option<Parts>
+    ensures { (before : List ℕ) (p : _) → specs.Holds parts before → result ≡ Some p → specs.Holds p (before ++ bytes.now) }
+{
+    let Parts { mut state, rest, count } = parts;
+    let count = count.checked_add(bytes.len())?;
+    let mut tail = rest;
+    let rest = if tail.is_empty() {
+        hash_whole_blocks(&mut state, bytes).to_vec()
+    } else {
+        tail.extend_from_slice(bytes);
+        hash_whole_blocks(&mut state, &tail).to_vec()
+    };
+    Some(Parts { state, rest, count })
+}
+
+pub fn finish(parts: &Parts) -> [u8; 32]
+    ensures { (message : List ℕ) → specs.Holds parts.now message → result ≡ specs.sha256 message }
+{
+    let mut state = parts.state;
+    let (padded, count) = last_blocks(&parts.rest, parts.count);
+    hash_whole_blocks(&mut state, &padded[..count]);
+    digest(&state)
+}
+
+/// A complete first block, as used by HMAC.
+pub fn start_after(block: &[u8; 64]) -> Parts
+    ensures { specs.Holds result block.now }
+{
+    Parts { state: super::compress(&INITIAL_STATE, block), rest: Vec::new(), count: 64 }
+}

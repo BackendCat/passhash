@@ -3,7 +3,7 @@
 //! Ported from the `hmac` crate of RustCrypto, version 0.13.0, commit 753c4b6c040989f3f68672991fe7c87cf528f564, files
 //! `src/simple.rs` and `src/utils.rs`, licensed MIT or Apache-2.0.
 //!
-//! What differs, and why: only SHA-256, and the message is one slice, so there is no state between calls.
+//! What differs, and why: only SHA-256. The incremental calls are in `mac`.
 
 use sha256::{sha256, sha256_after};
 
@@ -36,7 +36,7 @@ pub(crate) fn whole_block(key: &[u8]) -> [u8; 64]
     block
 }
 
-fn xor_each(block: &[u8; 64], pad: u8) -> [u8; 64]
+pub(crate) fn xor_each(block: &[u8; 64], pad: u8) -> [u8; 64]
     ensures { result ≡ specs.hmac.xor_each block.now pad }
 {
     let mut mixed = [0; 64];

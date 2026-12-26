@@ -1,7 +1,9 @@
 -- HMAC with SHA-256: RFC 2104, section 2, and FIPS 198-1. Lists of bytes.
 
 from Prim.Native.Nat use bit_xor, ℕ, ◌-◌
-from Rattle.sha256.specs use sha256
+from Rattle.kdf.types use mac-Parts as Parts
+from Rattle.sha256.specs use Holds as Hashed, sha256
+from std.Path use ◌≡◌
 from native.Bool use leb
 from native.List use length, replicate
 from std.Bool use cond
@@ -19,3 +21,9 @@ unfoldable pub hmac : (key message : List ℕ) → List ℕ
 hmac key message =
     let block = whole_block key in
     sha256 (xor_each block 0x5c ++ sha256 (xor_each block 0x36 ++ message))
+
+
+abbrev pub Holds : Parts → List ℕ → List ℕ → Type 0
+Holds p key message =
+    (p.outer ≡ xor_each (whole_block key) 0x5c)
+    × Hashed p.inner (xor_each (whole_block key) 0x36 ++ message)

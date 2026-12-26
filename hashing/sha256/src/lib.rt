@@ -4,12 +4,15 @@
 //! `src/sha256/soft.rs`, `src/sha256/soft/compact.rs` and `src/consts.rs`, licensed MIT or Apache-2.0.
 //!
 //! What differs, and why:
-//! - The message is one slice. There is no buffer for partial blocks, so no state to keep valid between calls.
 //! - `last_blocks` replaces the padding of the `block-buffer` crate, which `sha2` depends on.
 //! - The schedule is returned instead of written into a buffer that all blocks share: each block's is a pure value.
 
 #![targets("x86_64-linux")]
 #![total]
+
+mod stream;
+
+pub use stream::{Parts, add, finish, start, start_after};
 
 const BLOCK_BYTES: usize = 64;
 

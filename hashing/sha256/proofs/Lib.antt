@@ -8,6 +8,7 @@ from std.List use append-nil, append_assoc
 
 pub mod Blocks
 pub mod Message
+pub mod Streaming
 
 pub ruleset default_tactic = (
   with_elements, append-nil, append_assoc, after_whole-done, after_whole-next, block_words-next,
