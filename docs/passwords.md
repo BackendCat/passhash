@@ -89,7 +89,7 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 | `is_below(stored, cost)` | Whether the text misses that cost in any number, or can't be computed: for a policy, not for renewing. |
 | `hash_with_salt(password, salt, cost)` | With your own salt: 16 new random bytes for each text. |
 
-**Renewing never lowers the memory or the work of a text.** `needs_rehash` is true only if a new text takes at least as much of both, and more of one or a longer salt or hash. So 64 MiB with one pass, usual in Go, stay as they are, and so does scrypt from ln=15, r=8 on. 20 MiB with one pass stay too, with half the work: to renew these, use `hash_with` and `needs_rehash_with` at a cost with as much memory.
+**Renewal never lowers memory or work.** Both must stay at least equal and one must rise, or the salt or hash must grow. The default leaves 20 MiB at one pass unchanged because it would lower memory.
 
 **A scrypt text takes a second password**, here and in every other program: zero bytes behind a password change nothing, up to 64 bytes in all, and a longer one has the hash of its own SHA-256. Texts of `hash` have none of this.
 
@@ -135,9 +135,8 @@ What they say of themselves, in December 2026:
 
 ## Operational limits
 
-- **That each weaker text is renewed.** If a text has more memory and less work than a new one, or the other way round, nobody can say which is dearer without the
-  prices of the attacker's machines, and it stays. So 20 MiB with one pass stay, with half the work of a new text. A cost of your own with at least that memory finds
-  them: `needs_rehash_with(text, cost)`, then `hash_with(password, cost)`.
+- **That each weaker text is renewed.** For a 20 MiB one-pass record with 16 salt bytes and a 32-byte hash,
+  `needs_rehash_with` requests renewal at 20 MiB and two passes. Use the same cost for `hash_with`.
 - **That memory and work are all of a cost.** A byte of scrypt counts like one of Argon2id. It takes about as long or up to twice, and OWASP rates it lower.
 - **Texts over the limits.** RFC 9106's first choice (`m=2097152,t=1,p=4`) and scrypt with ln=20, r=8 are `TooCostly` for `verify`. Use `verify_within(password,
   text, 1 << 31, 1 << 32)`. For other records, check both charges first.
