@@ -149,8 +149,8 @@ What they say of themselves, in December 2026:
   with one pass, one of them replaces that text at each login, and yours replaces it again. Bring all servers to 0.2 before you change the cost.
 - **That a renewal keeps the length of a hash.** Texts of `hash` have 16 bytes of salt and 32 of hash. A text of another program with more of them and with less
   memory or work is replaced by such a one.
-- **That a costly text does no harm.** Who can write to your database can make a login take what the limits allow. On a small server, give `verify_within` lower ones,
-  but not below the cost that you hash with: 19,922,944 bytes of memory and 39,845,888 of work for `hash`. Else nobody can log in.
+- **Login costs.** A database writer can force a login to reach your limits. Below 19,922,944 bytes of memory or 39,845,888 of work,
+  `verify_within` rejects every current `hash` record. Cheaper records may still work.
 - **One password for each scrypt text.** scrypt and PBKDF2 begin with HMAC, which takes "abc" and "abc" with a zero byte behind it for the same key, and a
   password over 64 bytes for its SHA-256. So does every other program. Texts of `hash` have none of this.
 - **Reading other kinds:** Argon2i and Argon2d (older versions of PHP and argon2-cffi made Argon2i), Argon2 of version 16, PBKDF2 and bcrypt. They are
