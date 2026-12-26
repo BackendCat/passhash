@@ -1,6 +1,7 @@
 //! Base64 of RFC 4648 without padding, as PHC strings have it.
-
-const SYMBOLS: [u8; 64] = *b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+//!
+//! The bytes can be a hash, so no symbol is looked up in a table and none is asked for by a branch: which memory a program
+//! reads, and which way it goes, can be seen by other programs on the same processor.
 
 pub(crate) fn to_base64(bytes: &[u8]) -> String
     ensures { result ≡ specs.to_base64 bytes.now }
@@ -32,7 +33,12 @@ fn symbol(value: u8) -> char
     requires { value < 64 }
     ensures { result ≡ specs.symbol value }
 {
-    SYMBOLS[value as usize] as char
+    let from_a = 65 + value;
+    let with_small = from_a + 6 * (value >= 26) as u8;
+    let with_digits = with_small - 75 * (value >= 52) as u8;
+    let symbol = with_digits - 15 * (value >= 62) as u8 + 3 * (value >= 63) as u8;
+    // It is below 128 anyway. Said here, no later code has to ask how many bytes this character takes.
+    (symbol % 128) as char
 }
 
 /// The bytes of a text that `to_base64` gave. Of any other text, some bytes.
@@ -64,12 +70,15 @@ fn value_of(symbol: u8) -> u8
     ensures small { result < 64 }
     ensures value { (value : ℕ) → value < 64 → specs.symbol value ≡ symbol → result ≡ value }
 {
-    match symbol {
-        b'A'..=b'Z' => symbol - b'A',
-        b'a'..=b'z' => symbol - b'a' + 26,
-        b'0'..=b'9' => symbol - b'0' + 52,
-        b'+' => 62,
-        b'/' => 63,
-        _ => 0,
-    }
+    let capital = within(symbol, b'A', b'Z') * symbol.wrapping_sub(65);
+    let small = within(symbol, b'a', b'z') * symbol.wrapping_sub(71);
+    let digit = within(symbol, b'0', b'9') * symbol.wrapping_add(4);
+    capital + small + digit + 62 * (symbol == b'+') as u8 + 63 * (symbol == b'/') as u8
+}
+
+/// 1 if the symbol lies between these two, and 0 if not.
+fn within(symbol: u8, first: u8, last: u8) -> u8
+    ensures { result ≡ cond (leb first symbol && leb symbol last) 1 0 }
+{
+    (symbol >= first) as u8 * (symbol <= last) as u8
 }
