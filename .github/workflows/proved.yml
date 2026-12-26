@@ -54,6 +54,12 @@ jobs:
           python tests/accounts.py bazel-bin/examples/accounts/accounts
           python tests/constant_time.py bazel-bin/examples/accounts/accounts bazel-bin/tests/parts/parts:kdf::mac::is_same
 
+      - name: No time and no address depends on a secret where the list doesn't say so
+        run: |
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends valgrind gdb
+          bazel build --jobs=4 --local_resources=memory=12288 //tests/driver
+          python tests/secret_time.py tests/secret_time.txt bazel-bin/tests/driver/driver
+
       - name: Library of the compiler without proofs, for the tests
         working-directory: .cache/upstream/rattle
         run: bazel build --jobs=4 --local_resources=memory=12288 --output_groups=code //library/{core,os,access,heap,global,alloc,std}
