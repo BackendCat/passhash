@@ -128,7 +128,7 @@ In a build with proofs, no call that meets its contract panics, and nothing is p
 `verify` accepts a new text for its password, and renewing lowers neither memory nor work.
 A hash or code in parts is that of the whole message.
 
-The proofs use the definitions in `specs/` at the root and beside each part. A wrong padding rule there would pass every proof, and other programs would disagree.
+Proofs use `specs/` at the root and beside each part. A definition error can survive if published examples miss it.
 The proved build checks them with published examples, and the tests with other programs.
 
 ## Limits
