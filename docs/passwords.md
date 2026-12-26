@@ -104,7 +104,7 @@ The recommended cost is the least of [OWASP](https://cheatsheetseries.owasp.org/
 | Memory, for `verify` up to 1 GiB | m KiB | 128 r (N + 2 p + 2) bytes |
 | Work, for `verify` up to 4 GiB | memory times t | 128 r p (2 N + 32) bytes |
 
-Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. These are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Refused are Argon2i, Argon2d, version 16 or none, `keyid`, `data`, padding, zeros in front of a number, anything behind the hash, such as a line end or zero bytes, and other algorithms, such as bcrypt. Django writes `argon2` in front: cut that word off.
+Salts have 8 to 48 bytes and hashes 12 to 64, both in Base64 without padding. These are [PHC strings](https://c2sp.org/phc-strings), as argon2-cffi writes them. Refused are Argon2i, Argon2d, version 16 or none, `keyid`, `data`, padding, zeros in front of a number, anything behind the hash, such as a line end or zero bytes, and other algorithms, such as bcrypt. For Django's `argon2$argon2id$` prefix remove only the first `argon2`.
 
 Before you move a database, try your texts with `verify`. RFC 9106's first choice (2 GiB) and scrypt with ln=20, r=8, p=1 are above its limits: they need `verify_within`.
 
@@ -153,8 +153,7 @@ What they say of themselves, in December 2026:
   `verify_within` rejects every current `hash` record. Cheaper records may still work.
 - **One password for each scrypt text.** scrypt and PBKDF2 begin with HMAC, which takes "abc" and "abc" with a zero byte behind it for the same key, and a
   password over 64 bytes for its SHA-256. So does every other program. Texts of `hash` have none of this.
-- **Reading other kinds:** Argon2i and Argon2d (older versions of PHP and argon2-cffi made Argon2i), Argon2 of version 16, PBKDF2 and bcrypt. They are
-  `Malformed`. So is Django's `argon2$argon2id$..`, until you cut off its first word.
+- **Other formats.** Argon2i, Argon2d, version 16, Django's default PBKDF2 and bcrypt give `Malformed`.
 - **To notice a separate secret** ("pepper") or associated data. If the text names them, by `keyid` or `data`, it is `Malformed`. If it does not, nothing in it says so, and
   the right password is `Ok(false)`, like a wrong one.
 - **To notice each cut text.** One that was cut at certain places is a whole text with a shorter hash, and the original password can give `Ok(false)`.
