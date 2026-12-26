@@ -14,8 +14,14 @@ texts of other programs are taken is tested.
 | Text to fields | Proved in `stored::read`. Only the exact spelling of a well-formed record passes. The private decoder alone accepts other spellings. |
 | Fields to bytes and back | Proved for unpadded base64. For n bytes the field takes (4n + 2) divided by 3, rounded down. See `Envelope.field-size`. |
 | Sizes on disk | Proved by `Envelope.stored-size`. Salt takes 11 to 64 characters and hash 16 to 86. The entire record takes at most 198 bytes. The early input cutoff is 256. |
-| Record to answer | Proved by `checked` and `verdict`. Either Boolean answer needs one readable record within both limits. Limits count the specified memory and work. |
+| Record to answer | Proved by `checked` and `verdict`. For passwords shorter than 2^32 bytes, either Boolean result requires a readable record within both limits. The answer agrees with the specified comparison. These bounds count the specified memory and work. |
 | Use in a service | Interoperation is tested. Trust the caller to choose limits and budget overhead and simultaneous calls. |
+
+The size bound applies even to records that cost too much to verify.
+It leaves room below the 256-byte input cutoff. The result clauses do
+not count calls or order the work. The cost precondition on `computed`
+checks the call used here. A second, redundant computation within the
+limits would still meet it.
 
 ## Promises
 
@@ -42,7 +48,7 @@ texts of other programs are taken is tested.
 | A text has one spelling: no zero in front of a number, padding, blank, line end or other order | proof, tests | `Reads`; `verify_cases` (`ODD_TEXTS`, `damaged`) |
 | Argon2id texts of argon2-cffi are taken, and so are those of others that write the same form, within the limits | tests with argon2-cffi; **nothing** for PHP, Go and libsodium | `verify_cases` |
 | scrypt texts in the form `$scrypt$ln=..,r=..,p=..$` are taken | tests against OpenSSL's hashes; for passlib the form was compared by hand | `verify_cases` |
-| `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. Such a text is refused before anything is computed | proof of the formulas, refusal and that the call to `computed` in `verify_within` requires both limits to hold. A test looks at the memory of a refusal. That nothing else computes a hash is read in the code | `is_within`, `verdict_within`, `computed` (within), `proofs/Invariants.antt`; `refusal_memory`, `limit_cases`, `verify_within_cases`, `memory` |
+| `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. The implementation checks the cost before running the password hash | proof of the formulas, refusal and that the call to `computed` in `verify_within` requires both limits to hold. A test looks at the memory of a refusal. That nothing else computes a hash is read in the code | `is_within`, `verdict_within`, `computed` (within), `proofs/Invariants.antt`; `refusal_memory`, `limit_cases`, `verify_within_cases`, `memory` |
 | `verify_within` takes any limits, none of its numbers overflows, and a text within them is computed, also RFC 9106's first choice and scrypt with ln=20 | proof, tests | `Algorithm::memory`, `Algorithm::work`, `kdf::scrypt`; `verify_within_cases` |
 | At the limits of `verify` that takes some seconds: 2.3 for Argon2id, and up to 5.8 for scrypt with small blocks | nothing, measured on one laptop | `tests/speed.py` |
 | Neither a jump nor an address in the comparison of two hashes depends on their bytes, so its time does not tell where they differ | tests: a script follows the bytes through the machine code, of the proved program too | `tests/constant_time.py` |

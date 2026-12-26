@@ -136,3 +136,5 @@ The proved build checks them with published examples, and the tests with other p
 ## License
 
 [MIT](LICENSE). The algorithms are ported from [RustCrypto](https://github.com/RustCrypto). Its notices are in [hashing/licenses](hashing/licenses) and [sealing/licenses](sealing/licenses).
+
+AI agents (Claude and Codex) wrote the code, the proofs and the texts. [docs/guarantees.md](docs/guarantees.md) says what is proved, what is tested and what is trusted.
