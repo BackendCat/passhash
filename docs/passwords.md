@@ -45,7 +45,7 @@ pub fn log_in(stored: &str, password: &str) -> LogIn {
 }
 ```
 
-A password is bytes, here the UTF-8 of a string. A login has to encode it as the registration did, and an accented letter has two encodings in Unicode.
+A password here is a UTF-8 byte string. One letter can have several Unicode representations.
 
 ## Storing the texts
 
@@ -163,7 +163,7 @@ What they say of themselves, in December 2026:
   the memory that you have for them, divided by the limit that you give `verify_within`.
 - **A short answer to a long password.** Set a limit, as the example does.
 - **Equal login times.** Include missing names in rate and concurrency limits. Registration still reports a taken name.
-- **That equal letters are equal bytes.** Two systems may send an accented letter in two ways. Normalise before `hash`, and always in the same way.
+- **That equal letters are equal bytes.** Apply the same normalization and byte limit at registration and login.
 - **That a text belongs to its user.** Who copies the text of one user to another has given them the password too.
 - **That nothing stays in memory.** Nothing is wiped, and it can get into the swap or a core file. A server can switch core files off with
   `prctl_set_dumpable(4, 0)`.
