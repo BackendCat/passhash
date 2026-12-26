@@ -154,7 +154,7 @@ What they say of themselves, in December 2026:
 - **Other formats.** Argon2i, Argon2d, version 16, Django's default PBKDF2 and bcrypt give `Malformed`.
 - **Detecting a missing secret.** For a readable record within budget it can cause `Ok(false)`. Fields such as `keyid` and `data` give `Malformed`.
 - **To notice each cut text.** One that was cut at certain places is a whole text with a shorter hash, and the original password can give `Ok(false)`.
-- **That OpenSSL reads each scrypt text.** RFC 7914 and OpenSSL want ln below 16 r. We take ln=17 with r=1 too, and `Cost::scrypt` makes it.
+- **OpenSSL compatibility.** OpenSSL requires ln below 16 times r even with enough memory. `Cost::scrypt` permits ln=17 with r=1.
 - **A wise cost.** `Cost::argon2id(8, 1, 1)` is taken. The three numbers are all `u32`, so mind their order: memory in KiB, passes, lanes.
 - **Enough memory.** Each login takes 19 MiB for its time, or as much as its text asks for, and a program without memory aborts, with all its logins. Limit how many run at once:
   the memory that you have for them, divided by the limit that you give `verify_within`.

@@ -35,7 +35,7 @@ limits would still meet it.
 | The whole password counts, at any length below 4 GiB, with zero bytes and without a cut after byte 72. In scrypt texts it counts as [HMAC takes it](#what-we-do-not-promise) | proof, tests | `hash_with_salt` (`IsHash`); `hash_with_salt_cases` |
 | The text has no part of the password in it, only the algorithm, its numbers, the salt and the hash | proof | `IsHash` (`written`) |
 | It is ASCII without blanks or quotes, 97 bytes long from `hash` and at most 101 from `hash_with` | proof of its form; the lengths are counted by hand | `specs/Text.antt` (`written`) |
-| Other programs verify our texts | tests: byte for byte what the reference Argon2 writes; for scrypt the hash is that of OpenSSL | `hash_with_salt_cases`, `new_hashes` |
+| Argon2id records match byte for byte. Tests recompute scrypt hashes via hashlib | tests | `hash_with_salt_cases`, `new_hashes` |
 | The recommended cost is one that OWASP names, in December 2026 its least | nothing but reading | `Cost::recommended` |
 
 **Check a password**
@@ -47,7 +47,7 @@ limits would still meet it.
 | No text with a hash below 12 bytes or a salt below 8 is taken | proof, tests | `is_well_formed`; `verify_cases` |
 | A text has one spelling: no zero in front of a number, padding, blank, line end or other order | proof, tests | `Reads`; `verify_cases` (`ODD_TEXTS`, `damaged`) |
 | Argon2id texts of argon2-cffi are taken, and so are those of others that write the same form, within the limits | tests with argon2-cffi; **nothing** for PHP, Go and libsodium | `verify_cases` |
-| scrypt texts in the form `$scrypt$ln=..,r=..,p=..$` are taken | tests against OpenSSL's hashes; for passlib the form was compared by hand | `verify_cases` |
+| scrypt accepts `$scrypt$ln=..,r=..,p=..$` | OpenSSL gets parsed parameters. The passlib form was compared by hand | `verify_cases` |
 | `verify` computes no text that costs more than 1 GiB of memory for its blocks or 4 GiB of work, and `verify_within` none above the caller's limits. The implementation checks the cost before running the password hash | proof of the formulas, refusal and that the call to `computed` in `verify_within` requires both limits to hold. A test looks at the memory of a refusal. That nothing else computes a hash is read in the code | `is_within`, `verdict_within`, `computed` (within), `proofs/Invariants.antt`; `refusal_memory`, `limit_cases`, `verify_within_cases`, `memory` |
 | `verify_within` takes any limits, none of its numbers overflows, and a text within them is computed, also RFC 9106's first choice and scrypt with ln=20 | proof, tests | `Algorithm::memory`, `Algorithm::work`, `kdf::scrypt`; `verify_within_cases` |
 | At the limits of `verify` that takes some seconds: 2.3 for Argon2id, and up to 5.8 for scrypt with small blocks | nothing, measured on one laptop | `tests/speed.py` |
