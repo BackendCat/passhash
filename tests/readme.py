@@ -1,5 +1,6 @@
 """Checks that the documentation shows its examples as the files have them. A block that stands below a line
-`<!-- example: FILE FIRST-LAST -->` has to be these lines of the file."""
+`<!-- example: FILE FIRST-LAST -->` has to be these lines of the file. Each target that is named has to be there for other modules,
+and the version in README.md is that of MODULE.bazel."""
 
 import pathlib
 import re
@@ -14,4 +15,13 @@ for name, first, last, shown in blocks:
     lines = (root / name).read_text().splitlines(keepends=True)
     if "".join(lines[int(first) - 1 : int(last)]) != shown:
         sys.exit(f"Documentation does not show {name} as it is")
+for folder, target in re.findall(r"@passhash//([\w/.-]*)(?::([\w.-]+))?", pages):
+    build = root / folder / "BUILD.bazel"
+    text = build.read_text() if build.exists() else ""
+    if f'name = "{target or pathlib.Path(folder).name}"' not in text or '"//visibility:public"' not in text:
+        sys.exit(f"Documentation names @passhash//{folder}, and there is no such public target")
+version = re.search(r'version = "(.+?)"', (root / "MODULE.bazel").read_text())[1]
+named = re.findall(r'tags/v([\d.]+)\.tar|passhash-([\d.]+\d)|tag = "v([\d.]+)"', (root / "README.md").read_text())
+if len(named) != 4 or {"".join(it) for it in named} != {version}:
+    sys.exit(f"README.md names the versions {named}, and this is {version}")
 print("the documentation shows its examples as they are")
