@@ -2,7 +2,7 @@
 from RattleGenerated.Prelude use ThisTarget, ℕ, length, inl, inr, ◌%◌, ◌+◌, ◌++◌, ◌-◌, ◌≡◌, ◌≤◌
 mod Message ⦃this_target : ThisTarget⦄ where
 from Rattle.sha2_512.crate.needs use
-    last_blocks-returns-clause-padded-goal, sha512-returns-goal
+    last_blocks-returns-clause-padded-goal, sha512-returns-goal, hash_from-returns-goal
 from Rattle.sha2_512.specs use bytes_of_words, initial, padding, sha512
 from Rattle.sha2_512.specs.Lemmas.Steps use hash_whole-append
 from Rattle.sha2_512.specs.Lemmas.Writes use padded
@@ -11,10 +11,13 @@ from std.Path use ap, ◌∙◌
 
 pub sha512-returns {𝓁} : sha512-returns-goal {𝓁}
 unfolding initial sha512
-sha512-returns known =
+sha512-returns known = grind
+
+pub hash_from-returns {𝓁} : hash_from-returns-goal {𝓁}
+hash_from-returns known =
     let message = known.args.message.now in
     known.digest.ensures.value
-    ∙ ap bytes_of_words (grind (hash_whole-append initial message (padding (length message))))
+    ∙ ap bytes_of_words (grind (hash_whole-append known.args.initial message (padding (length message))))
 
 pub last_blocks-returns-clause-padded {𝓁} : last_blocks-returns-clause-padded-goal {𝓁}
 last_blocks-returns-clause-padded known =

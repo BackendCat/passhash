@@ -1,4 +1,4 @@
-//! SHA-512, FIPS 180-4.
+//! SHA-512 and SHA-384, FIPS 180-4.
 //!
 //! Ported from the `sha2` crate of RustCrypto, version 0.11.3, commit b5c9ce301cb1d3f88b3dceb974d8f15df5bd45f5, files
 //! `src/sha512/soft.rs`, `src/sha512/soft/compact.rs` and `src/consts.rs`, licensed MIT or Apache-2.0.
@@ -47,7 +47,30 @@ const ROUND_CONSTANTS: [u64; 80] = [
 pub fn sha512(message: &[u8]) -> [u8; 64]
     ensures { result ≡ specs.sha512 message.now }
 {
-    let mut state = INITIAL_STATE;
+    hash_from(INITIAL_STATE, message)
+}
+
+/// SHA-384 has its own starting words and takes six words of the result (FIPS 180-4, sections 5.3.4 and 6.5).
+pub fn sha384(message: &[u8]) -> [u8; 48]
+    ensures { result ≡ specs.sha384 message.now }
+{
+    let initial = [
+        0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
+        0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
+    ];
+    let full = hash_from(initial, message);
+    let mut short = [0; 48];
+    short.copy_from_slice(&full[..48]);
+    short
+}
+
+fn hash_from(initial: [u64; 8], message: &[u8]) -> [u8; 64]
+    ensures {
+        result ≡ specs.bytes_of_words
+            (specs.hash_whole initial (message.now ++ specs.padding (length message.now)))
+    }
+{
+    let mut state = initial;
     let rest = hash_whole_blocks(&mut state, message);
     let (padded, count) = last_blocks(rest, message.len());
     hash_whole_blocks(&mut state, &padded[..count]);
