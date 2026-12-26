@@ -1,9 +1,9 @@
-"""Plants leaks in copies of the sources and passes only if `secret_time.py` finds each of them where it is.
+"""Plants leaks in a copy of the sources and passes only if `secret_time.py` finds each of them where it is.
 
 Usage: leaks.py [NAME..]
 
-The proofs see none of these: each changed function still gives the same result. LEAK_BUILD is the command that builds
-`tests/driver` into `.scratch/unproved/driver` of the copy, in which it is run. Without it that is `tools/unproved.sh`.
+The proofs see none of these: each changed function still gives the same result. LEAK_BUILD is the command that builds the copy, in which
+it is run, into `bazel-bin/tests/driver/driver`. Without it that is `bazel build //tests/driver`.
 """
 
 import os
@@ -16,8 +16,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 SPEC = HERE / "tests/secret_time.txt"
-BUILD = shlex.split(os.environ.get("LEAK_BUILD", "tools/unproved.sh tests/driver"))
-LEFT_OUT = shutil.ignore_patterns(".git", ".scratch", "bazel-*", "work", "__pycache__")
+BUILD = shlex.split(os.environ.get("LEAK_BUILD", "bazel build --noshow_progress //tests/driver"))
+LEFT_OUT = shutil.ignore_patterns(".git", ".cache", ".scratch", "bazel-*", "work", "__pycache__")
 
 # name: file, text, what stands there with the leak, and what is found
 LEAKS = {
@@ -70,28 +70,52 @@ LEAKS = {
         "branch in kdf::"),
     # What follows is in the test's own program, which has no proofs. A program that uses the library can do the same.
     "a program that looks for a space at the end of a password": (
-        "tests/driver/src/main.rt", '        ("verify", [password, stored]) => return verdict(verify(&bytes(password), &text(stored))),\n',
-        '        ("verify", [password, stored]) => {\n            let password = bytes(password);\n'
+        "tests/driver/src/main.rt", '        ("verify", [password, stored]) => return verdict(verify(&hidden(password), &text(stored))),\n',
+        '        ("verify", [password, stored]) => {\n            let password = hidden(password);\n'
         '            let answer = verify(&password, &text(stored));\n            if password.ends_with(b" ") {\n'
         '                println!("a space");\n            }\n            return verdict(answer);\n        }\n',
         "branch in core::cmp::"),
+    "a program that refuses one weak password": (
+        "tests/driver/src/main.rt", '        ("verify", [password, stored]) => return verdict(verify(&hidden(password), &text(stored))),\n',
+        '        ("verify", [password, stored]) => {\n            let answer = verify(&hidden(password), &text(stored));\n'
+        '            if hidden(password)[0] == b\'1\' && hidden(password).len() < 9 {\n                println!("weak");\n            }\n'
+        '            return verdict(answer);\n        }\n',
+        "branch in driver::answer"),
+    "a program that compares the start of a code by itself": (
+        "tests/driver/src/main.rt", "            let is_right = mac::verify(&coded(key, parts), hidden(code).first_chunk::<32>().unwrap());\n",
+        "            if mac::finish(&coded(key, parts))[0] != hidden(code)[0] {\n                println!(\"early\");\n            }\n"
+        "            let is_right = mac::verify(&coded(key, parts), hidden(code).first_chunk::<32>().unwrap());\n",
+        "branch in driver::answer"),
+    "a program that names a key by a table": (
+        "tests/driver/src/main.rt", '        ("chacha20", [key, first, nonce, text]) => {\n',
+        '        ("chacha20", [key, first, nonce, text]) => {\n            let kept = hidden(key);\n'
+        '            let sealed = chacha20(kept.first_chunk::<32>().unwrap(), number(first), bytes(nonce).first_chunk::<12>().unwrap(), &bytes(text));\n'
+        '            let names = bytes(text);\n            println!("{}", names[sealed[0] as usize % names.len()]);\n',
+        "driver::answer"),
+    "a program that divides by a byte of a key": (
+        "tests/driver/src/main.rt", '        ("chacha20", [key, first, nonce, text]) => {\n',
+        '        ("chacha20", [key, first, nonce, text]) => {\n            println!("{}", bytes(text).len() / (hidden(key)[0] as usize + 1));\n',
+        "division in driver::answer"),
+    "a program that looks for a zero in a key": (
+        "tests/driver/src/main.rt", '        ("hmac", ',
+        '        ("hmac", [key, ..]) if hidden(key).contains(&0) => panic!("no zeros"),\n        ("hmac", ',
+        "branch in core::"),
 }
 
 
-def planted(name):
+def planted(name, copy):
     file, text, leak, wanted = LEAKS[name]
-    with tempfile.TemporaryDirectory(prefix="leak-") as folder:
-        copy = Path(folder) / "copy"
-        shutil.copytree(HERE, copy, ignore=LEFT_OUT, symlinks=True)
-        source = (copy / file).read_text()
-        if source.count(text) != 1:
-            return f"{file} has this text {source.count(text)} times"
-        (copy / file).write_text(source.replace(text, leak))
-        built = subprocess.run(BUILD, cwd=copy, capture_output=True, text=True)
-        if built.returncode:
-            return f"it wasn't built: {built.stdout[-3000:]}{built.stderr[-3000:]}"
-        found = subprocess.run([sys.executable, copy / "tests/secret_time.py", SPEC, copy / ".scratch/unproved/driver"],
-                               capture_output=True, text=True)
+    source = (copy / file).read_text()
+    if source.count(text) != 1:
+        return f"{file} has this text {source.count(text)} times"
+    (copy / file).write_text(source.replace(text, leak))
+    built = subprocess.run(BUILD, cwd=copy, capture_output=True, text=True)
+    (copy / file).write_text(source)
+    if built.returncode:
+        return f"it wasn't built: {built.stdout[-3000:]}{built.stderr[-3000:]}"
+
+    found = subprocess.run([sys.executable, HERE / "tests/secret_time.py", SPEC, copy / "bazel-bin/tests/driver/driver"],
+                           capture_output=True, text=True)
     lines = [line for line in found.stdout.splitlines() if wanted in line]
     if found.returncode != 1 or not lines:
         return f"not found: {found.stdout}{found.stderr}"
@@ -99,9 +123,15 @@ def planted(name):
     return None
 
 
-failed = {name: wrong for name in sys.argv[1:] or LEAKS if (wrong := planted(name))}
+names = sys.argv[1:] or list(LEAKS)
+# One copy for all, so that each build has only the changed file to do.
+with tempfile.TemporaryDirectory(prefix="leaks-") as folder:
+    copy = Path(folder) / "copy"
+    shutil.copytree(HERE, copy, ignore=LEFT_OUT, symlinks=True)
+    (copy / ".cache").symlink_to(HERE / ".cache")
+    failed = {name: wrong for name in names if (wrong := planted(name, copy))}
 for name, wrong in failed.items():
     print(f"{name}: {wrong}", file=sys.stderr)
 if failed:
     sys.exit(1)
-print(f"each of the {len(sys.argv[1:] or LEAKS)} leaks is found where it is")
+print(f"each of the {len(names)} leaks is found where it is")

@@ -7,7 +7,8 @@ secret given to it is undefined. Memcheck then reports each branch and each addr
 Adam Langley's ctgrind, but the program is the one that people get: it isn't built for this. Divisions are looked for in
 the machine code, because memcheck doesn't report them.
 
-It says something about the runs of SPEC alone, and nothing about a processor that takes other time for other data.
+A secret is one from the place on where SPEC names it. What the program did with it before isn't seen, so SPEC should begin
+where a secret is read. It says something about the runs of SPEC alone, and nothing about a processor that takes other time for other data.
 
 It needs `valgrind`, `gdb`, `nm` and `objdump`. The lines of SPEC, with `#` for a comment:
 
@@ -15,6 +16,7 @@ It needs `valgrind`, `gdb`, `nm` and `objdump`. The lines of SPEC, with `#` for 
     run WORD..                             one run with these arguments, in the folder of SPEC. Without this line: one, with none
     crate NAME                             its functions have no division but the allowed ones
     secret FUNCTION ADDRESS ; LENGTH       expressions of gdb, evaluated when the function is entered: `secret f $rdi ; 32`
+    returned FUNCTION ADDRESS ; LENGTH     the same when the function returns, where $rax often has the address of its result
     public FUNCTION ADDRESS ; LENGTH       the same bytes aren't secret from here on, such as a public key
     allow KIND PLACE COUNT REASON..        KIND is branch, address or division, COUNT the most instructions that may do it
 
@@ -47,7 +49,7 @@ def read_spec(path):
         kind, _, rest = line.partition(" ")
         if kind and not kind.startswith("#"):
             lines[kind].append(rest.strip())
-    unknown = set(lines) - {"call", "run", "crate", "secret", "public", "allow"}
+    unknown = set(lines) - {"call", "run", "crate", "secret", "returned", "public", "allow"}
     if unknown:
         sys.exit(f"{path}: no such line: {', '.join(sorted(unknown))}")
     return lines
@@ -72,6 +74,11 @@ class Program:
         found = re.search(r"^ *([0-9a-f]+):.*\$0xffffffffffffffea,%rax", inside, re.M)
         return int(found[1], 16) - dict((name, start) for start, name in self.functions)["_start"] if found else None
 
+    def returns(self, function):
+        inside = self.code.split(f"<{function}>:\n")[1].split("\n\n")[0]
+        start = dict((name, at) for at, name in self.functions)["_start"]
+        return [int(offset, 16) - start for offset in re.findall(r"^ *([0-9a-f]+):\s+(?:repz )?ret", inside, re.M)]
+
     def divisions(self, crates):
         for part in self.code.split("\n\n"):
             name = re.search(r"<(.+)>:", part)
@@ -86,16 +93,19 @@ def gdb_script(program, marks, valgrind):
     probe = program.stack_probe()
     if probe is not None:
         lines += [f"break *(((char*)&_start)+{probe})", "commands", "silent", "set $rax = -22", "continue", "end"]
-    functions = {function for _, function, _, _ in marks}
-    # One stop for each function: of two at the same place, gdb would run the commands of the first alone.
-    for number, function in enumerate(sorted(functions)):
-        lines += [f"set $entered_{number} = 0", f"break *'{function}'", "commands", "silent", f"set $entered_{number} += 1"]
-        for word, _, address, length in (mark for mark in marks if mark[1] == function):
-            lines += [f"if (long)({length}) > 0",
-                      f'eval "monitor make_memory {word} %p %d", (void*)({address}), (int)({length})', "end"]
-        lines += ["continue", "end"]
+    functions = {(function, word == "returned") for word, function, _, _ in marks}
+    # One stop for each place: of two at the same one, gdb would run the commands of the first alone.
+    for number, (function, at_return) in enumerate(sorted(functions)):
+        lines.append(f"set $entered_{number} = 0")
+        for place in [f"((char*)&_start)+({it})" for it in program.returns(function)] if at_return else [f"'{function}'"]:
+            lines += [f"break *({place})" if at_return else f"break *{place}", "commands", "silent", f"set $entered_{number} += 1"]
+            for word, _, address, length in (it for it in marks if (it[1], it[0] == "returned") == (function, at_return)):
+                lines += [f"if (long)({length}) > 0",
+                          f'eval "monitor make_memory {"defined" if word == "defined" else "undefined"} %p %d", (void*)({address}), (int)({length})', "end"]
+            lines += ["continue", "end"]
     lines += ['printf "start %p\\n", &_start', "continue"]
-    lines += [f'printf "entered %d {function}\\n", $entered_{number}' for number, function in enumerate(sorted(functions))]
+    lines += [f'printf "entered %d {function}{" to its end" if at_return else ""}\\n", $entered_{number}'
+              for number, (function, at_return) in enumerate(sorted(functions))]
     return "\n".join(lines) + "\n"
 
 
@@ -109,11 +119,14 @@ def run(program, spec, arguments, marks, folder, place):
              "--error-limit=no", "--track-origins=yes", "--leak-check=no", program.path, *arguments],
             stdin=given, cwd=place, stdout=subprocess.PIPE, text=True, errors="replace")
     try:
-        time.sleep(1)
+        while valgrind.poll() is None and "TO DEBUG" not in (log.read_text() if log.exists() else ""):
+            time.sleep(0.1)
         script = folder / "gdb"
         script.write_text(gdb_script(program, marks, valgrind.pid))
         told = subprocess.run(["gdb", "-nx", "-q", "-batch", "-x", script, program.path],
                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=SECONDS)
+        if "\nstart " not in told.stdout:
+            sys.exit(f"gdb didn't get to the program\n{told.stdout[-2000:]}{told.stderr[-2000:]}")
         printed, _ = valgrind.communicate(timeout=SECONDS)
     finally:
         valgrind.kill()
@@ -145,7 +158,7 @@ def places(program, log, moved):
 def main(spec_path, program_path):
     spec, program = read_spec(spec_path), Program(program_path)
     marks = []
-    for word, kind in [("undefined", "secret"), ("defined", "public")]:
+    for word, kind in [("undefined", "secret"), ("returned", "returned"), ("defined", "public")]:
         for line in spec[kind]:
             function, _, rest = line.partition(" ")
             address, _, length = rest.partition(";")
