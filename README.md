@@ -52,7 +52,8 @@ welcome
 You need x86-64-v3 Linux, curl, GNU tar, zstd, GCC, Python 3 and [Bazelisk](https://bazel.build/install/bazelisk) as `bazel`. These lines fetch the library, an unofficial [prebuilt Rattle](https://github.com/BackendCat/rattle-prebuilt) at commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, and try the example:
 
 ```sh
-curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.0.tar.gz | tar -xz &&
+command -v bazel >/dev/null &&
+  curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.0.tar.gz | tar -xz &&
   cd ./passhash-1.0.0 && mkdir -p .cache/upstream &&
   curl -fL https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst |
   tar --zstd -xC .cache/upstream &&
