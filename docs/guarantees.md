@@ -117,7 +117,7 @@ limits would still meet it.
 | A renewal undoes no new password and no dearer renewal, if your program writes it [only over the text that was read](../README.md#storing-the-texts) | tests with two connections to SQLite; the condition is your program's | `tests/storing.py`; `examples/accounts` (`renew`) |
 | No endless renewal: after one with `hash`, `needs_rehash` is false, also for a scrypt text | proof; tests of the example | `new_text_is_kept`; `tests/accounts.py` |
 | Two servers whose `hash` spends different costs don't replace each other's texts in turn, if both ask `needs_rehash` of 0.2.0 or later, or `needs_rehash_with` for the cost that they hash with. [Not with 0.1.0](#what-we-do-not-promise) | proof for these two rules | `lemmas/Agreement.antt` (`no_return`) |
-| A text over a limit is `Err(TooCostly)` in `verify`, and `needs_rehash` leaves it alone, as it does with one that can't be read | proof, tests | `verdict`, `is_due`; `needs_rehash_cases` |
+| Readable texts above either limit give `Err(TooCostly)`. Malformed texts give `Err(Malformed)` at any budget | proof, tests | `verdict`, `is_due`; `needs_rehash_cases` |
 | Several threads can call at once | nothing: there is no shared state in the source | |
 | Finishing leaves the state available for another addition | proof, tests for SHA-512 | `finish` takes a shared reference, `tests/parts` (`main`) |
 | HMAC keys up to a block and longer than a block follow the same padding rule as the one-shot call | proof, tests | `whole_block`, `mac-start-returns`, `tests/parts` (`main`) |
