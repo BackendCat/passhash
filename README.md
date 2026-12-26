@@ -53,7 +53,7 @@ You need Linux on x86-64 with AVX2, curl, GNU tar, zstd, GCC, Python 3 and [Baze
 
 ```sh
 curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.0.tar.gz | tar -xz &&
-  cd passhash-1.0.0 && mkdir -p .cache/upstream &&
+  cd ./passhash-1.0.0 && mkdir -p .cache/upstream &&
   curl -fL https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst |
   tar --zstd -xC .cache/upstream &&
   printf 'register ann rosebud\nlogin ann wrong\nlogin ann rosebud\n' | bazel run //examples/accounts
