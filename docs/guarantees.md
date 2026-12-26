@@ -104,7 +104,7 @@ limits would still meet it.
 | Promise | Held by | Where |
 |---|---|---|
 | No password and no text makes a call panic or read outside its memory, unless memory runs out | proof | `#![total]`, `#[never_panics]` |
-| Nothing is printed, opened or sent. The only call to the system is `getrandom` | proof | `specs/Allows.antt` |
+| The library permits allocation and `getrandom` for salt. The runtime may call the system to manage memory | proof | `specs/Allows.antt` |
 | `Unreadable` and `NoRandomness` have nothing of the password or the text in them | by their types | `src/lib.rt` |
 
 ## Together
