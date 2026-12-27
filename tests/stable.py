@@ -14,8 +14,10 @@ def expect(answer, *args):
 password = "737465616479"
 salt = "000102030405060708090a0b0c0d0e0f"
 cases = [("argon2id 64 2 1", 65536, 131072), ("scrypt 4 8 1", 20480, 65536)]
-for version in ("0.1.0", "0.2.0", "0.2.1", "0.3.0", "0.3.1"):
-    path = Path(__file__).parent / "records" / f"{version}.txt"
+records = Path(__file__).with_name("records")
+# Require the original fixtures and exercise every later release file too.
+required = {records / f"{version}.txt" for version in ("0.1.0", "0.2.0", "0.2.1", "0.3.0", "0.3.1")}
+for path in sorted(required.union(records.glob("*.txt"))):
     for row, (cost, memory, work) in zip(path.read_bytes().splitlines(), cases, strict=True):
         expect(row.decode("ascii"), "hash_with_salt", cost, password, salt)
         text = row.hex()
