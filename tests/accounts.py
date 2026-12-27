@@ -26,6 +26,7 @@ session = [
     ("login bob letters from home", "welcome"),
     ("show bob", None),
     ("login bob letters from home", "welcome"),
+    ("show bob", None),
     (f"import gil {dearer}", "imported"),
     ("login gil gopher", "welcome"),
     ("show gil", dearer),
@@ -40,11 +41,15 @@ run = subprocess.run([sys.argv[1]], input="".join(line + "\n" for line, _ in ses
 answers = run.stdout.splitlines()
 if len(answers) != len(session):
     sys.exit(f"{len(answers)} answers to {len(session)} lines")
+passwords = {"show ann": "two words", "show bob": "letters from home"}
+stored = {}
 for (line, wanted), found in zip(session, answers, strict=True):
     if found != wanted if wanted else not BY_HASH.fullmatch(found):
         sys.exit(f"accounts: {line[:100]}\n  wanted {wanted or 'a text of hash'}\n  found  {found}")
-for place, password in ((5, "two words"), (10, "letters from home")):
-    PasswordHasher().verify(answers[place], password)
+    if wanted is None:
+        if stored.setdefault(line, found) != found:
+            sys.exit(f"accounts: {line} changed after another login")
+        PasswordHasher().verify(found, passwords[line])
 if run.stderr != "a stored text gives no answer: Malformed\n":
     sys.exit(f"accounts: on the standard error stands\n{run.stderr}")
 print(f"accounts: {len(session)} answers are as they should be")
