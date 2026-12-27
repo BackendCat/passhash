@@ -33,7 +33,12 @@ def call(*words):
     written = ((word.hex() or "-") if isinstance(word, bytes) else str(word) for word in words)
     process.stdin.write(" ".join(written) + "\n")
     process.stdin.flush()
-    return process.stdout.readline().rstrip("\n")
+    line = process.stdout.readline()
+    if not line.endswith("\n"):
+        sys.exit(f"storing: incomplete reply to {words[0]}")
+    if words[0] in ("hash", "hash_with") and not line.startswith("$argon2id$"):
+        sys.exit(f"storing: {words[0]} did not return an Argon2id record")
+    return line[:-1]
 
 
 def check(found, wanted, what):
@@ -101,4 +106,9 @@ check(call("verify", b"password", peppered.replace("p=1$", "p=1,keyid=AA$").enco
 memory, work = 19_922_944, 39_845_888
 check(call("verify_within", memory, work, b"password", call("hash", b"password").encode()), "yes", "a text of `hash` at the least limits")
 check(call("verify_within", memory, work, b"password", new_text(b"password", (24576, 2, 1)).encode()), "too costly", "a dearer text")
+process.stdin.close()
+if process.stdout.read(1):
+    sys.exit("storing: extra output from the driver")
+if status := process.wait():
+    sys.exit(f"storing: the driver ended with {status}")
 print(f"the rules for storing texts hold: {count} results are right")
