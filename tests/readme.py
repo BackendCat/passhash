@@ -9,6 +9,8 @@ import sys
 root = pathlib.Path(__file__).parent.parent
 pages = "\n".join(page.read_text() for page in [root / "README.md", *sorted((root / "docs").glob("*.md"))])
 blocks = re.findall(r"<!-- example: (\S+) (\d+)-(\d+) -->\n```\w*\n(.*?)```\n", pages, re.DOTALL)
+if len(blocks) != pages.count("<!-- example:"):
+    sys.exit("An example marker has no matching code block")
 if len(blocks) != 4:
     sys.exit(f"Documentation has {len(blocks)} blocks from files, and 4 are expected")
 for name, first, last, shown in blocks:
