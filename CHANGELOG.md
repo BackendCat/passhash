@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.1 - Unreleased
+## 1.0.1 - 2026-12-27
 
 The example and setup guide clarify how to handle stored records and choose compatible library versions.
 
