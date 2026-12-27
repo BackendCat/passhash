@@ -7,7 +7,7 @@ import re
 import sys
 
 root = pathlib.Path(__file__).parent.parent
-pages = "\n".join((root / page).read_text() for page in ("README.md", "docs/passwords.md"))
+pages = "\n".join(page.read_text() for page in [root / "README.md", *sorted((root / "docs").glob("*.md"))])
 blocks = re.findall(r"<!-- example: (\S+) (\d+)-(\d+) -->\n```\w*\n(.*?)```\n", pages, re.DOTALL)
 if len(blocks) != 4:
     sys.exit(f"Documentation has {len(blocks)} blocks from files, and 4 are expected")
@@ -19,7 +19,8 @@ for folder, target in re.findall(r"@passhash//([\w/.-]*)(?::([\w.-]+))?", pages)
     build = root / folder / "BUILD.bazel"
     text = build.read_text() if build.exists() else ""
     if f'name = "{target or pathlib.Path(folder).name}"' not in text or '"//visibility:public"' not in text:
-        sys.exit(f"Documentation names @passhash//{folder}, and there is no such public target")
+        label = f"@passhash//{folder}" + (f":{target}" if target else "")
+        sys.exit(f"Documentation names {label}, and there is no such public target")
 version = re.search(r'version = "(.+?)"', (root / "MODULE.bazel").read_text())[1]
 named = re.findall(r'tags/v([\d.]+)\.tar|passhash-([\d.]+\d)|tag = "v([\d.]+)"', (root / "README.md").read_text())
 if len(named) != 4 or {"".join(it) for it in named} != {version}:
