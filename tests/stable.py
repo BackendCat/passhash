@@ -1,4 +1,5 @@
 """Run with the tests/driver executable. Never regenerate rows on upgrade."""
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -34,10 +35,15 @@ for invalid in ("argon2id 64 0 1", "argon2id 1048577 1 1", "argon2id 8 524289 1"
                 "scrypt 0 8 1", "scrypt 64 1 1", "scrypt 23 1 1", "scrypt 1 932068 1"):
     expect("refused", "hash_with_salt", invalid, password, salt)
 
-for line in Path(__file__).with_name("stored-by-0.1.0.txt").read_text().splitlines():
-    if not line.startswith("#"):
-        pw, stored = line.split()
-        expect("yes", "verify", pw, stored.encode("ascii").hex())
+# Keep the 22 original rows shipped in v0.2.0. Ignore comments and allow appended rows.
+path = Path(__file__).with_name("stored-by-0.1.0.txt")
+rows = [line for line in path.read_text().splitlines() if not line.startswith("#")]
+original = hashlib.sha256("\n".join(rows[:22]).encode("ascii")).hexdigest()
+if original != "facdf6a62f097ecc26ea14ecea7617c2f12453399f8f0c3ae08634c59afa0ec2":
+    sys.exit(f"{path.name} must keep its original 22 records in order")
+for line in rows:
+    pw, stored = line.split()
+    expect("yes", "verify", pw, stored.encode("ascii").hex())
 
 answers = subprocess.run([Path(sys.argv[1]).resolve()], check=True, text=True,
                          input="".join(cmd + "\n" for cmd, _ in tests),
