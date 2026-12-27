@@ -19,7 +19,7 @@ use passhash::verify;
 use passwords::{LogIn, log_in, new_text, renew};
 use std::collections::HashMap;
 use std::hint::black_box;
-use std::io;
+use std::io::{self, Write};
 
 /// The same for each reason, so that it says nothing about which names exist.
 const REFUSED: &str = "wrong name or password";
@@ -58,7 +58,7 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
             let said = match verify(b"", rest) {
                 Ok(true) => String::from("imported, but the matching empty password cannot be entered at login"),
                 Ok(false) => {
-                    eprintln!("Login requires 1 to 1024 bytes of UTF-8 on one line.");
+                    let _ = writeln!(io::stderr(), "Login requires 1 to 1024 bytes of UTF-8 on one line.");
                     String::from("imported")
                 }
                 Err(reason) => format!("imported, but nobody can log in with it: {reason:?}"),
@@ -79,7 +79,7 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
                 }
                 LogIn::Wrong => String::from(REFUSED),
                 LogIn::Unusable(reason) => {
-                    eprintln!("a stored text gives no answer: {reason:?}");
+                    let _ = writeln!(io::stderr(), "a stored text gives no answer: {reason:?}");
                     String::from(REFUSED)
                 }
             }

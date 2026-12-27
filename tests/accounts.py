@@ -66,4 +66,10 @@ for (line, wanted), found in zip(session, answers, strict=True):
         PasswordHasher().verify(found, passwords[line])
 if run.stderr != LOGIN_LIMIT * 2 + "a stored text gives no answer: Malformed\n" + LOGIN_LIMIT * 2:
     sys.exit(f"accounts: on the standard error stands\n{run.stderr}")
+# A full diagnostic log must not stop a batch or change its replies.
+with open("/dev/full", "wb") as full:
+    commands = f"import a {sample(1)}\nlogin a q\nimport b cut\nlogin b q\n"
+    batch = subprocess.run([sys.argv[1]], input=commands, stdout=subprocess.PIPE, stderr=full, text=True)
+    if batch.returncode or batch.stdout != f"imported\nwelcome\nimported, but nobody can log in with it: Malformed\n{WRONG}\n":
+        sys.exit(f"accounts: unexpected replies with a full error log (exit {batch.returncode})")
 print(f"accounts: {len(session)} answers are as they should be")
