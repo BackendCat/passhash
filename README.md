@@ -53,8 +53,8 @@ You need x86-64-v3 Linux, curl, GNU tar, zstd, GCC, Python 3 and [Bazelisk](http
 
 ```sh
 command -v bazel >/dev/null &&
-  curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.0.tar.gz | tar -xz &&
-  cd ./passhash-1.0.0 && mkdir -p .cache/upstream &&
+  curl -fL https://github.com/BackendCat/passhash/archive/refs/tags/v1.0.1.tar.gz | tar -xz &&
+  cd ./passhash-1.0.1 && mkdir -p .cache/upstream &&
   curl -fL https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst |
   tar --zstd -xC .cache/upstream &&
   printf 'register ann rosebud\nlogin ann wrong\nlogin ann rosebud\n' | bazel run //examples/accounts
@@ -80,7 +80,7 @@ git_override(
 bazel_dep(name = "rattle")
 local_path_override(
     module_name = "rattle",
-    path = "/path/to/passhash-1.0.0/.cache/upstream/rattle",
+    path = "/path/to/passhash-1.0.1/.cache/upstream/rattle",
 )
 ```
 

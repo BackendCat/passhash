@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 - Unreleased
+
+The example and setup guide clarify how to handle stored records and choose compatible library versions.
+
 ## 1.0.0
 
 From 0.3.1, change the root pin and rebuild. Password records, calls

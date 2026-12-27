@@ -1,6 +1,6 @@
 # What passhash promises
 
-The rows are about the 1.0.0 checkout. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
+The rows are about the 1.0.1 checkout. *Proof*: AnTT checked the contract or the lemma that is named, for every input, in a build with proofs. *Tests* compare the
 same code, built without proofs, with Python's hashlib and the reference Argon2. `tests/parts` is a proved program. Other tests are functions of `tests/compare.py`, if no other file is named.
 *Nothing*: we mean it, and no check of ours holds it.
 
@@ -161,6 +161,6 @@ older servers, backup restores, numeric bounds and mitigations.
 
 ## Using another release
 
-The [login example](first-use.md) pins v1.0.0. The [1.x contract](stable.md)
+The [login example](first-use.md) pins v1.0.1. The [1.x contract](stable.md)
 lists the calls, records, limits and proof imports that stay compatible.
 Rebuild the caller and its proofs when changing the root pin.
