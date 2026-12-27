@@ -57,7 +57,10 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
             // Only the operator can import. Login cannot take an empty password.
             let said = match verify(b"", rest) {
                 Ok(true) => String::from("imported, but the matching empty password cannot be entered at login"),
-                Ok(false) => String::from("imported. Login requires 1 to 1024 bytes of UTF-8 on one line."),
+                Ok(false) => {
+                    eprintln!("Login requires 1 to 1024 bytes of UTF-8 on one line.");
+                    String::from("imported")
+                }
                 Err(reason) => format!("imported, but nobody can log in with it: {reason:?}"),
             };
             accounts.insert(String::from(name), String::from(rest));
