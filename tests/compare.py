@@ -60,8 +60,12 @@ def check(name, cases):
 
 def malformed_commands():
     # A typo in a test must fail instead of exercising a different input.
+    key, nonce = "00" * 32, "00" * 12
     for line in ("sha256 616", "argon2 typo 61 0001020304050607 - - 8 1 1 12",
-                 f"hash_with_salt typo 8 1 1 61 {'00' * 16}", "unknown_call"):
+                 f"hash_with_salt typo 8 1 1 61 {'00' * 16}", "unknown_call",
+                 f"hash_with_salt argon2id 8 1 1 61 {'00' * 17}", f"hmac_verify {key}ff 61 62",
+                 f"mask {key}ff 1 {nonce}", f"mask {key} 1 {nonce}ff",
+                 f"chacha20 {key}ff 1 {nonce} 61", f"chacha20 {key} 1 {nonce}ff 61"):
         run = subprocess.run([DRIVER], input=line + "\n", capture_output=True, text=True)
         if run.returncode == 0 or run.stdout:
             sys.exit(f"driver accepted a malformed command: {line}")

@@ -45,15 +45,15 @@ fn answer(words: &[&str]) -> String {
         }
         ("hmac_in_parts", [key, parts @ ..]) => mac::finish(&coded(key, parts)).to_vec(),
         ("hmac_verify", [code, key, parts @ ..]) => {
-            let is_right = mac::verify(&coded(key, parts), hidden(code).first_chunk::<32>().unwrap());
+            let is_right = mac::verify(&coded(key, parts), hidden(code).as_array::<32>().unwrap());
             // Printed in two places, so that not even the answer's length comes from a comparison of secrets.
             return if is_right { String::from("true") } else { String::from("false") };
         }
         ("chacha20", [key, first, nonce, text]) => {
-            chacha20(hidden(key).first_chunk::<32>().unwrap(), number(first), bytes(nonce).first_chunk::<12>().unwrap(), &bytes(text))
+            chacha20(hidden(key).as_array::<32>().unwrap(), number(first), bytes(nonce).as_array::<12>().unwrap(), &bytes(text))
         }
         ("mask", [key, number_of_block, nonce]) => {
-            mask(hidden(key).first_chunk::<32>().unwrap(), number(number_of_block), bytes(nonce).first_chunk::<12>().unwrap())
+            mask(hidden(key).as_array::<32>().unwrap(), number(number_of_block), bytes(nonce).as_array::<12>().unwrap())
         }
         ("argon2", [kind, password, salt, secret, associated, memory, passes, lanes, count]) => {
             let kind = match *kind {
@@ -83,7 +83,7 @@ fn answer(words: &[&str]) -> String {
             return new_text(hash_with(&hidden(password), cost));
         }
         ("hash_with_salt", [algorithm, a, b, c, password, salt]) => {
-            let salt = *bytes(salt).first_chunk::<16>().unwrap();
+            let salt = *bytes(salt).as_array::<16>().unwrap();
             return match cost(algorithm, number(a), number(b), number(c)) {
                 Some(cost) => hash_with_salt(&hidden(password), &salt, cost),
                 None => String::from("refused"),

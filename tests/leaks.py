@@ -82,14 +82,14 @@ LEAKS = {
         '            return verdict(answer);\n        }\n',
         "branch in driver::answer"),
     "a program that compares the start of a code by itself": (
-        "tests/driver/src/main.rt", "            let is_right = mac::verify(&coded(key, parts), hidden(code).first_chunk::<32>().unwrap());\n",
+        "tests/driver/src/main.rt", "            let is_right = mac::verify(&coded(key, parts), hidden(code).as_array::<32>().unwrap());\n",
         "            if mac::finish(&coded(key, parts))[0] != hidden(code)[0] {\n                println!(\"early\");\n            }\n"
-        "            let is_right = mac::verify(&coded(key, parts), hidden(code).first_chunk::<32>().unwrap());\n",
+        "            let is_right = mac::verify(&coded(key, parts), hidden(code).as_array::<32>().unwrap());\n",
         "branch in driver::answer"),
     "a program that names a key by a table": (
         "tests/driver/src/main.rt", '        ("chacha20", [key, first, nonce, text]) => {\n',
         '        ("chacha20", [key, first, nonce, text]) => {\n            let kept = hidden(key);\n'
-        '            let sealed = chacha20(kept.first_chunk::<32>().unwrap(), number(first), bytes(nonce).first_chunk::<12>().unwrap(), &bytes(text));\n'
+        '            let sealed = chacha20(kept.as_array::<32>().unwrap(), number(first), bytes(nonce).as_array::<12>().unwrap(), &bytes(text));\n'
         '            let names = bytes(text);\n            println!("{}", names[sealed[0] as usize % names.len()]);\n',
         "driver::answer"),
     "a program that divides by a byte of a key": (
