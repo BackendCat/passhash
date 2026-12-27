@@ -1,14 +1,28 @@
 """What README says about storing texts: with a database, and with texts of other programs. Each rule is played, and so is what happens
 without it. Usage: tests/storing.py PROGRAM"""
 
+import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 from base64 import b64encode
+from pathlib import Path
 
 SMALL, DEARER, DEAREST = ((memory, passes, 1) for memory, passes in ((64, 1), (128, 1), (256, 2)))
-RENEW = "UPDATE accounts SET stored = :renewed WHERE name = :name AND stored = :read"
+root = Path(__file__).resolve().parent.parent
+
+
+def update_from(page):
+    blocks = re.findall(r"^```sql\n(.*?)\n```$", (root / page).read_text(), re.MULTILINE | re.DOTALL)
+    if len(blocks) != 1:
+        sys.exit(f"Expected one SQL example in {page}")
+    return blocks[0]
+
+
+RENEW = update_from("README.md")
+if update_from("docs/passwords.md") != RENEW:
+    sys.exit("The two examples of renewing a stored text differ")
 WITHOUT_LOOKING = "UPDATE accounts SET stored = :renewed WHERE name = :name"
 
 process = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -39,15 +53,19 @@ def two_logins(statement, first, second, folder):
     one, other = sqlite3.connect(path), sqlite3.connect(path)
     with one:
         one.execute("CREATE TABLE accounts (name TEXT PRIMARY KEY, stored TEXT)")
-        one.execute("INSERT INTO accounts VALUES ('ann', ?)", (new_text(b"old password", SMALL),))
+        # Even if a record was copied, a renewal changes only the named account.
+        original = new_text(b"old password", SMALL)
+        one.executemany("INSERT INTO accounts VALUES (?, ?)", [("ann", original), ("bob", original)])
     row = "SELECT stored FROM accounts WHERE name = 'ann'"
     (read,), (also_read,) = one.execute(row).fetchone(), other.execute(row).fetchone()
     for base, before, renewed in ((one, read, first), (other, also_read, second)):
         with base:
             base.execute(statement, {"renewed": renewed, "name": "ann", "read": before})
     (stored,) = one.execute(row).fetchone()
+    (other_account,) = one.execute("SELECT stored FROM accounts WHERE name = 'bob'").fetchone()
     one.close()
     other.close()
+    check(other_account, original, "a second account with the same text")
     return stored
 
 
