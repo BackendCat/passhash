@@ -167,7 +167,9 @@ fn bytes(text: &str) -> Vec<u8> {
         return bytes;
     }
 
-    assert!(text.len() % 2 == 0);
+    assert!(!text.is_empty() && text.len() % 2 == 0);
+    // from_str_radix also accepts a leading plus sign in a pair.
+    assert!(!text.as_bytes().contains(&b'+'));
     for i in 0..text.len() / 2 {
         bytes.push(u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap());
     }
