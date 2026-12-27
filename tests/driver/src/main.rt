@@ -59,7 +59,8 @@ fn answer(words: &[&str]) -> String {
             let kind = match *kind {
                 "d" => Kind::D,
                 "i" => Kind::I,
-                _ => Kind::Id,
+                "id" => Kind::Id,
+                _ => panic!("unknown Argon2 kind"),
             };
             let (password, salt) = (hidden(password), bytes(salt));
             let (secret, associated) = (hidden(secret), bytes(associated));
@@ -102,7 +103,7 @@ fn answer(words: &[&str]) -> String {
             let cost = cost(algorithm, number(a), number(b), number(c)).unwrap();
             return format!("{}", is_below(&text(stored), cost));
         }
-        _ => return format!("unknown: {}", words[0]),
+        _ => panic!("unknown command"),
     };
     hex(&result)
 }
@@ -136,7 +137,11 @@ fn verdict(answer: Result<bool, Unreadable>) -> String {
 
 #[unconfined]
 fn cost(algorithm: &str, a: u32, b: u32, c: u32) -> Option<Cost> {
-    if algorithm == "scrypt" { Cost::scrypt(a, b, c) } else { Cost::argon2id(a, b, c) }
+    match algorithm {
+        "scrypt" => Cost::scrypt(a, b, c),
+        "argon2id" => Cost::argon2id(a, b, c),
+        _ => panic!("unknown cost"),
+    }
 }
 
 #[unconfined]
@@ -162,6 +167,7 @@ fn bytes(text: &str) -> Vec<u8> {
         return bytes;
     }
 
+    assert!(text.len() % 2 == 0);
     for i in 0..text.len() / 2 {
         bytes.push(u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap());
     }

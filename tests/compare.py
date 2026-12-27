@@ -58,6 +58,15 @@ def check(name, cases):
     print(f"{name}: {len(cases)} cases agree")
 
 
+def malformed_commands():
+    # A typo in a test must fail instead of exercising a different input.
+    for line in ("sha256 616", "argon2 typo 61 0001020304050607 - - 8 1 1 12",
+                 f"hash_with_salt typo 8 1 1 61 {'00' * 16}", "unknown_call"):
+        run = subprocess.run([DRIVER], input=line + "\n", capture_output=True, text=True)
+        if run.returncode == 0 or run.stdout:
+            sys.exit(f"driver accepted a malformed command: {line}")
+
+
 def vectors():
     for line in (pathlib.Path(__file__).parent / "vectors.txt").read_text().splitlines():
         if line and not line.startswith("#"):
@@ -639,6 +648,7 @@ def memory():
 
 
 check("vectors", vectors())
+malformed_commands()
 check("sha256", sha256_cases())
 check("sha384 and sha512", sha512_cases())
 check("hashes and codes in parts", cases_in_parts())
