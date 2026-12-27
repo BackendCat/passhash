@@ -3,6 +3,7 @@
 # comparison. Usage: tests/run.sh [SEED]. It needs Python 3, `objdump` and `.cache/upstream`, a checkout of Rattle whose
 # library is built.
 set -euo pipefail
+unset CDPATH
 
 cd "$(dirname "$0")/.."
 tools/unproved.sh tests/driver
