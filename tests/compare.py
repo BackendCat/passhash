@@ -601,8 +601,11 @@ def measured_memory(line):
     with subprocess.Popen([DRIVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as run:
         run.stdin.write(line + "\n")
         run.stdin.flush()
-        run.stdout.readline()
+        if not run.stdout.readline().endswith("\n"):
+            sys.exit("memory: incomplete driver reply")
         status = pathlib.Path(f"/proc/{run.pid}/status").read_text()
+    if run.returncode:
+        sys.exit(f"memory: the driver ended with {run.returncode}")
     return int(re.search(r"VmHWM:\s+(\d+) kB", status)[1])
 
 

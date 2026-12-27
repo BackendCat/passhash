@@ -3,6 +3,7 @@
 It also times what `verify` still computes at `MEMORY_LIMIT` and `WORK_LIMIT`, and two costs that need `verify_within`."""
 
 import hashlib
+import re
 import statistics
 import subprocess
 import sys
@@ -21,7 +22,12 @@ def milliseconds(work, hashes):
 
 
 def driver(line):
-    return lambda hashes: subprocess.run([DRIVER], input=(line + "\n") * hashes, capture_output=True, text=True, check=True)
+    def run(hashes):
+        result = subprocess.run([DRIVER], input=(line + "\n") * hashes, capture_output=True, text=True, check=True)
+        if not re.fullmatch(r"[0-9a-f]{64}\n" * hashes, result.stdout):
+            sys.exit(f"speed: expected {hashes} complete 32-byte results from the driver")
+
+    return run
 
 
 def argon2(memory, passes, lanes):
