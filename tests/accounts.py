@@ -58,12 +58,14 @@ if len(answers) != len(session):
 passwords = {"show ann": "two words", "show bob": "letters from home"}
 stored = {}
 for (line, wanted), found in zip(session, answers, strict=True):
-    if found != wanted if wanted else not BY_HASH.fullmatch(found):
-        sys.exit(f"accounts: {line[:100]}\n  wanted {wanted or 'a text of hash'}\n  found  {found}")
     if wanted is None:
+        if not BY_HASH.fullmatch(found):
+            sys.exit(f"accounts: {line[:100]} expected a hash record, found {found!r}")
         if stored.setdefault(line, found) != found:
             sys.exit(f"accounts: {line} changed after another login")
         PasswordHasher().verify(found, passwords[line])
+    elif found != wanted:
+        sys.exit(f"accounts: {line[:100]} expected {wanted!r}, found {found!r}")
 if run.stderr != LOGIN_LIMIT * 2 + "a stored text gives no answer: Malformed\n" + LOGIN_LIMIT * 2:
     sys.exit(f"accounts: on the standard error stands\n{run.stderr}")
 # A full diagnostic log must not stop a batch or change its replies.
