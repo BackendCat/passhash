@@ -37,7 +37,9 @@ def split_operands(text):
 
 
 def instructions(program, function):
-    text = subprocess.run(["objdump", "-d", "--no-show-raw-insn", program], capture_output=True, text=True, check=True).stdout
+    # Stop at the end of the function. Show zero bytes instead of an ellipsis.
+    command = ["objdump", f"--disassemble={function}", "--disassemble-zeroes", "--no-show-raw-insn", program]
+    text = subprocess.run(command, capture_output=True, text=True, check=True).stdout
     found = re.search(rf"^[0-9a-f]+ <{re.escape(function)}>:\n((?:.+\n)+)", text, re.MULTILINE)
     if not found:
         sys.exit(f"{program} has no function {function}")
