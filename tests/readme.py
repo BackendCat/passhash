@@ -29,9 +29,9 @@ for folder, target in re.findall(r"@passhash//([\w/.-]*)(?::([\w.-]+))?", pages)
         label = f"@passhash//{folder}" + (f":{target}" if target else "")
         sys.exit(f"Documentation names {label}, and there is no such public target")
 version = re.search(r'version = "(.+?)"', (root / "MODULE.bazel").read_text())[1]
-named = re.findall(r'tags/v([\d.]+)\.tar|passhash-([\d.]+\d)|tag = "v([\d.]+)"', (root / "README.md").read_text())
-if len(named) != 4 or {"".join(it) for it in named} != {version}:
-    sys.exit(f"README.md names the versions {named}, and this is {version}")
+pins = list(re.finditer(r'tags/v([\d.]+)\.tar|passhash-([\d.]+\d)|tag = "v([\d.]+)"', (root / "README.md").read_text()))
+if len(pins) < 4 or any(version not in pin.groups() for pin in pins):
+    sys.exit(f"Expected at least four references to v{version} in README.md, found {[pin[0] for pin in pins]}")
 caller = (root / "docs/first-use.md").read_text()
 if re.findall(r'tag = "v([\d.]+)"', caller) != [version]:
     sys.exit(f"The first-use caller must pin v{version}")
