@@ -9,6 +9,13 @@ from argon2 import PasswordHasher, Type, low_level
 SCRYPT = "$scrypt$ln=14,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs"
 BY_HASH = re.compile(r"\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}")
 WRONG = "wrong name or password"
+IMPORTED = "imported. Login requires 1 to 1024 bytes of UTF-8 on one line."
+
+
+def sample(size):
+    return low_level.hash_secret(b"q" * size, bytes(16), 1, 64, 1, 32, Type.ID).decode()
+
+
 # The usual text of a Go program: more memory and more work than `hash` spends.
 dearer = low_level.hash_secret(b"gopher", bytes(16), 1, 65536, 4, 32, Type.ID).decode()
 
@@ -20,20 +27,27 @@ session = [
     ("login ann two word", WRONG),
     ("login eve two words", WRONG),
     ("show ann", None),
-    (f"import bob {SCRYPT}", "imported"),
+    (f"import bob {SCRYPT}", IMPORTED),
     ("login bob wrong", WRONG),
     ("show bob", SCRYPT),
     ("login bob letters from home", "welcome"),
     ("show bob", None),
     ("login bob letters from home", "welcome"),
     ("show bob", None),
-    (f"import gil {dearer}", "imported"),
+    (f"import gil {dearer}", IMPORTED),
     ("login gil gopher", "welcome"),
     ("show gil", dearer),
     ("import dan $argon2id$v=19$m=19456,t=2,p=1$cut", "imported, but nobody can log in with it: Malformed"),
     ("login dan anything", WRONG),
     ("import kim $argon2id$v=19$m=2097152,t=1,p=4$AAECAwQFBgcICQoLDA0ODw$4teghB2TJSWR1jrsM0I1Fib2AsUKXTlrkx3Bhl0+aZs",
      "imported, but nobody can log in with it: TooCostly"),
+    (f"import empty {sample(0)}", "imported, but the matching empty password cannot be entered at login"),
+    ("login empty ", "something is missing"),
+    (f"import limit {sample(1024)}", IMPORTED),
+    ("login limit " + "q" * 1024, "welcome"),
+    (f"import over {sample(1025)}", IMPORTED),
+    ("login over " + "q" * 1025, WRONG),
+    ("show over", sample(1025)),
     ("register long " + "a" * 1025, "no hash was made"),
     ("login ann", "something is missing"),
 ]

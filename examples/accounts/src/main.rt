@@ -6,8 +6,8 @@
 //!     login NAME PASSWORD
 //!     show NAME
 //!
-//! `import` takes a text that another program made, and says if nobody can log in with it. If it costs less than a new one, the
-//! next login that succeeds replaces it, which `show` shows.
+//! `import` checks a record's format and cost. It cannot tell how long the original password was.
+//! A successful login can renew the record, which `show` shows.
 //! In a server, only its operator can `import` and `show`. The reason why a stored text gives no answer goes to standard
 //! error, and the user only learns that the login failed.
 
@@ -54,9 +54,10 @@ fn answer(accounts: &mut HashMap<String, String>, command: &str, name: &str, res
             None => String::from("no hash was made"),
         },
         ("import", None) => {
-            // Any password will do to see whether the text can be read and computed. Whether it is the right text only its user can show.
+            // Only the operator can import. Login cannot take an empty password.
             let said = match verify(b"", rest) {
-                Ok(_) => String::from("imported"),
+                Ok(true) => String::from("imported, but the matching empty password cannot be entered at login"),
+                Ok(false) => String::from("imported. Login requires 1 to 1024 bytes of UTF-8 on one line."),
                 Err(reason) => format!("imported, but nobody can log in with it: {reason:?}"),
             };
             accounts.insert(String::from(name), String::from(rest));
